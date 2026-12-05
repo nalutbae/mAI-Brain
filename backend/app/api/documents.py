@@ -17,7 +17,6 @@ import asyncio
 import json
 import logging
 import os
-import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
@@ -60,8 +59,21 @@ def _get_upload_dir() -> Path:
     return upload_dir
 
 
+def _safe_filename(raw: Optional[str]) -> str:
+    """클라이언트가 보낸 파일명에서 경로 성분을 제거한다.
+
+    "../../etc/passwd", "C:\\x\\a.pdf" 같은 값이 업로드 디렉토리 밖을 가리키지 못하게 한다.
+    """
+    name = (raw or "").replace("\\", "/").split("/")[-1]
+    name = name.replace("\x00", "").strip().lstrip(".")
+    return name or "unknown"
+
+
 def _save_upload(file: UploadFile, upload_dir: Path) -> Path:
     """업로드된 파일을 디스크에 저장.
+
+    파일명은 경로 성분을 제거해 upload_dir 안에만 저장하며,
+    MAX_UPLOAD_SIZE_MB를 넘으면 413을 반환한다.
 
     Args:
         file: FastAPI UploadFile
@@ -70,12 +82,29 @@ def _save_upload(file: UploadFile, upload_dir: Path) -> Path:
     Returns:
         저장된 파일의 경로
     """
-    filename = file.filename or "unknown"
-    dest = upload_dir / filename
+    filename = _safe_filename(file.filename)
+    dest = (upload_dir / filename).resolve()
+    if dest.parent != upload_dir.resolve():
+        raise HTTPException(status_code=400, detail="잘못된 파일명입니다.")
 
-    # 동일 파일명 존재 시 덮어쓰기 (indexer가 재업로드 처리)
-    with open(dest, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    max_bytes = get_settings().max_upload_size_mb * 1024 * 1024
+    written = 0
+    tmp = dest.with_name(dest.name + ".part")
+    try:
+        with open(tmp, "wb") as f:
+            while chunk := file.file.read(1024 * 1024):
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"파일이 너무 큽니다 (최대 {get_settings().max_upload_size_mb}MB).",
+                    )
+                f.write(chunk)
+        # 동일 파일명 존재 시 덮어쓰기 (indexer가 재업로드 처리)
+        os.replace(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
     logger.info("파일 저장: %s → %s", filename, dest)
     return dest
@@ -192,7 +221,7 @@ async def upload_multiple_documents(
     loop = asyncio.get_running_loop()
 
     for file in files:
-        filename = file.filename or "unknown"
+        filename = _safe_filename(file.filename)
         suffix = Path(filename).suffix.lower()
 
         if suffix not in SUPPORTED_EXTENSIONS:
@@ -245,7 +274,7 @@ async def upload_document(
     ※ 후방 호환 엔드포인트 — 기존 폴링 방식 유지
     """
     # 파일 형식 검증
-    filename = file.filename or "unknown"
+    filename = _safe_filename(file.filename)
     suffix = Path(filename).suffix.lower()
 
     if suffix not in SUPPORTED_EXTENSIONS:
@@ -303,7 +332,7 @@ async def upload_document_async(
     SSE를 통해 실시간 진행률을 스트리밍할 수 있습니다.
     """
     # 파일 형식 검증
-    filename = file.filename or "unknown"
+    filename = _safe_filename(file.filename)
     suffix = Path(filename).suffix.lower()
 
     if suffix not in SUPPORTED_EXTENSIONS:
@@ -367,7 +396,7 @@ async def upload_multiple_documents_async(
     task_queue = get_task_queue()
 
     for file in files:
-        filename = file.filename or "unknown"
+        filename = _safe_filename(file.filename)
         suffix = Path(filename).suffix.lower()
 
         if suffix not in SUPPORTED_EXTENSIONS:
@@ -787,7 +816,7 @@ async def upload_url(url: str = Query(..., description="인덱싱할 웹페이�
     # URL에서 파일명 생성
     domain = parsed.netloc.replace(".", "_").replace(":", "_")
     path_part = parsed.path.strip("/").replace("/", "_")[:50] or "index"
-    safe_filename = f"{domain}_{path_part}.txt"
+    safe_filename = _safe_filename(f"{domain}_{path_part}.txt")
 
     upload_dir = _get_upload_dir()
     saved_path = upload_dir / safe_filename

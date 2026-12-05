@@ -110,7 +110,7 @@ class UserStore:
         """초기 관리자 계정이 없으면 생성.
 
         환경변수 ADMIN_USERNAME / ADMIN_PASSWORD 로 설정.
-        기본값: admin / admin (첫 로그인 후 변경 권장).
+        ADMIN_PASSWORD가 비어 있거나 "admin"이면 랜덤 비밀번호를 만들어 로그에 한 번 출력한다.
         """
         import sqlite3
         conn = sqlite3.connect(str(self._db_path))
@@ -120,7 +120,15 @@ class UserStore:
             return
 
         admin_user = os.environ.get("ADMIN_USERNAME", "admin")
-        admin_pass = os.environ.get("ADMIN_PASSWORD", "admin")
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+        if not admin_pass or admin_pass == "admin":
+            admin_pass = secrets.token_urlsafe(12)
+            logger.warning(
+                "ADMIN_PASSWORD가 설정되지 않아 초기 관리자 비밀번호를 생성했습니다. "
+                "username=%s password=%s (로그인 후 바로 변경하세요)",
+                admin_user,
+                admin_pass,
+            )
 
         user_id = secrets.token_hex(16)
         pw_hash = bcrypt.hashpw(admin_pass.encode(), bcrypt.gensalt()).decode()

@@ -12,13 +12,26 @@ venv/
 .env
 !.env.example
 
-# 데이터/런타임
+# 데이터/런타임 (루트 data/ 와 backend/data/ 모두)
 data/backups/
 data/uploads/
 data/qdrant_storage/
-data/provider_settings.json
-data/api_keys.json
-data/users.db
+backend/data/provider_settings.json
+backend/data/service_chat_config.json
+backend/data/api_keys.json
+backend/data/users.db
+backend/data/widget_settings.json
+backend/data/.jwt_secret
+backend/data/.widget_secret
+backend/data/agent_exports/
+backend/data/sessions/
+backend/data/feedback/*.json
+backend/data/workspaces/*.json
+backend/data/prompts/
+backend/data/evaluation/*.json
+backend/data/evaluation/results/*
+!backend/data/evaluation/results/.gitkeep
+backend/data/kg/
 qdrant_storage/
 docker_volume/
 logs/
@@ -46,3 +59,6 @@ docker-compose.override.yml
 
 # 테스트 아티팩트
 watch_dir/
+
+# 내부 자료
+docs/*.pptx

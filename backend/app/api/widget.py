@@ -15,7 +15,9 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.auth_jwt import require_admin
 
 from app.core.widget import get_widget_store, get_token_issuer
 from app.models.widget import (
@@ -43,7 +45,7 @@ def _get_snippet_base_url() -> str:
 # 위젯 설정 CRUD
 # --------------------------------------------------------------------------- #
 
-@router.get("", response_model=WidgetConfigListResponse)
+@router.get("", response_model=WidgetConfigListResponse, dependencies=[Depends(require_admin)])
 async def list_widgets():
     """모든 위젯 설정 목록을 반환합니다."""
     store = get_widget_store()
@@ -51,14 +53,14 @@ async def list_widgets():
     return WidgetConfigListResponse(widgets=widgets, total=len(widgets))
 
 
-@router.post("", response_model=WidgetConfig, status_code=201)
+@router.post("", response_model=WidgetConfig, status_code=201, dependencies=[Depends(require_admin)])
 async def create_widget(config: WidgetConfigCreate):
     """새 위젯 설정을 생성합니다."""
     store = get_widget_store()
     return store.create_widget(config.model_dump(mode="json"))
 
 
-@router.get("/{widget_id}", response_model=WidgetConfig)
+@router.get("/{widget_id}", response_model=WidgetConfig, dependencies=[Depends(require_admin)])
 async def get_widget(widget_id: str):
     """특정 위젯 설정을 반환합니다."""
     store = get_widget_store()
@@ -68,7 +70,7 @@ async def get_widget(widget_id: str):
     return widget
 
 
-@router.put("/{widget_id}", response_model=WidgetConfig)
+@router.put("/{widget_id}", response_model=WidgetConfig, dependencies=[Depends(require_admin)])
 async def update_widget(widget_id: str, updates: WidgetConfigUpdate):
     """위젯 설정을 업데이트합니다."""
     store = get_widget_store()
@@ -78,7 +80,7 @@ async def update_widget(widget_id: str, updates: WidgetConfigUpdate):
     return updated
 
 
-@router.delete("/{widget_id}")
+@router.delete("/{widget_id}", dependencies=[Depends(require_admin)])
 async def delete_widget(widget_id: str):
     """위젯 설정을 삭제합니다."""
     store = get_widget_store()
@@ -143,7 +145,7 @@ async def issue_widget_token(widget_id: str, request: WidgetTokenRequest):
 # 삽입 스니펫
 # --------------------------------------------------------------------------- #
 
-@router.get("/{widget_id}/snippet", response_model=WidgetSnippetResponse)
+@router.get("/{widget_id}/snippet", response_model=WidgetSnippetResponse, dependencies=[Depends(require_admin)])
 async def get_widget_snippet(widget_id: str):
     """위젯 삽입용 HTML 스니펫을 반환합니다."""
     store = get_widget_store()

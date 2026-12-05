@@ -51,7 +51,15 @@ class DisplayNameUpdate(BaseModel):
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register(req: UserCreate, response: Response):
-    """새 사용자 가입. 기본 역할은 user."""
+    """새 사용자 가입. 기본 역할은 user. ALLOW_REGISTRATION=false 이면 비활성화."""
+    from app.config import get_settings
+
+    if not get_settings().allow_registration:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="회원가입이 비활성화되어 있습니다. 관리자에게 계정을 요청하세요.",
+        )
+
     store = get_user_store()
 
     existing = store.get_user_by_username(req.username)

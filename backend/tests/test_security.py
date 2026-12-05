@@ -1,0 +1,108 @@
+"""접근 제어와 업로드 파일명 검증 테스트.
+
+외부 서비스(Qdrant, LLM) 없이 실행된다. TestClient를 컨텍스트 매니저 없이 써서
+lifespan(Qdrant 연결 대기)을 건너뛴다.
+"""
+
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("USERS_DB_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("MAI_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setenv("ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-pass")
+
+    from app.models import user as user_module
+
+    if hasattr(user_module, "_user_store"):
+        monkeypatch.setattr(user_module, "_user_store", None)
+
+    from app.main import app
+
+    return TestClient(app)
+
+
+def _login(client: TestClient, username: str, password: str) -> None:
+    res = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert res.status_code == 200, res.text
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("get", "/api/documents"),
+        ("delete", "/api/documents/doc-1"),
+        ("get", "/api/sessions"),
+        ("get", "/api/settings/providers/llm"),
+        ("put", "/api/service-chat/config"),
+        ("get", "/api/widget"),
+        ("get", "/api/prompts"),
+        ("get", "/api/workspaces"),
+        ("get", "/api/chat/history/some-session"),
+    ],
+)
+def test_protected_endpoints_require_login(client, method, path):
+    res = getattr(client, method)(path) if method != "put" else client.put(path, json={})
+    assert res.status_code == 401, f"{method.upper()} {path} -> {res.status_code}"
+
+
+def test_public_endpoints_stay_open(client):
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/service-chat/config").status_code == 200
+
+
+def test_regular_user_cannot_write_admin_resources(client):
+    res = client.post(
+        "/api/auth/register",
+        json={"username": "alice", "password": "alice-pass-123"},
+    )
+    assert res.status_code == 201, res.text
+
+    assert client.put("/api/service-chat/config", json={}).status_code == 403
+    assert client.delete("/api/documents/doc-1").status_code == 403
+    assert client.post("/api/workspaces", json={"name": "x"}).status_code == 403
+
+
+def test_admin_can_reach_admin_endpoints(client):
+    _login(client, "admin", "test-admin-pass")
+    assert client.get("/api/widget").status_code == 200
+
+
+def test_upload_filename_cannot_escape_upload_dir(client, tmp_path):
+    _login(client, "admin", "test-admin-pass")
+
+    from app.api import documents
+
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir(exist_ok=True)
+
+    class _Fake:
+        filename = "../../escaped.txt"
+        file = io.BytesIO(b"hello")
+
+    saved = documents._save_upload(_Fake(), upload_dir)
+    assert saved.parent == upload_dir.resolve()
+    assert saved.name == "escaped.txt"
+    assert not (tmp_path / "escaped.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("../../etc/passwd", "passwd"),
+        ("..\\..\\win.ini", "win.ini"),
+        ("보고서 2026.pdf", "보고서 2026.pdf"),
+        (None, "unknown"),
+        ("..", "unknown"),
+    ],
+)
+def test_safe_filename(raw, expected):
+    from app.api.documents import _safe_filename
+
+    assert _safe_filename(raw) == expected

@@ -129,6 +129,15 @@ class Settings(BaseSettings):
     # 서비스 챗봇 설정
     service_chat_show_sources: bool = False
 
+    # 보안
+    # true: 로그인하지 않은 사용자도 /api/chat, /api/chat/stream 호출 가능 (서비스 챗봇 SDK용)
+    # false: 로그인 사용자 또는 위젯 토큰만 허용
+    public_chat_enabled: bool = True
+    # true: 누구나 /api/auth/register 로 가입 가능
+    allow_registration: bool = True
+    # 업로드 파일 최대 크기 (MB)
+    max_upload_size_mb: int = 100
+
 
 @lru_cache
 def get_settings() -> Settings:

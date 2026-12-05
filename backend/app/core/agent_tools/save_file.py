@@ -89,20 +89,24 @@ class SaveFileTool(BaseTool):
             save_path = Path(SAVE_DIR).resolve()
             save_path.mkdir(parents=True, exist_ok=True)
 
-            # 파일명에 타임스탬프 추가 (충돌 방지)
-            name, ext = os.path.splitext(filename)
-            if not ext:
-                ext_map = {
-                    "json": ".json",
-                    "csv": ".csv",
-                    "markdown": ".md",
-                    "text": ".txt",
-                }
+            # 파일명은 LLM이 정하므로 경로 성분을 제거하고 확장자를 제한한다.
+            base = str(filename).replace("\\", "/").split("/")[-1].lstrip(".")
+            name, ext = os.path.splitext(base)
+            name = name.replace("\x00", "").strip() or "export"
+            ext_map = {
+                "json": ".json",
+                "csv": ".csv",
+                "markdown": ".md",
+                "text": ".txt",
+            }
+            if ext.lower() not in {".json", ".csv", ".md", ".txt"}:
                 ext = ext_map.get(format_type, ".txt")
 
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             safe_filename = f"{name}_{timestamp}{ext}"
-            file_path = save_path / safe_filename
+            file_path = (save_path / safe_filename).resolve()
+            if file_path.parent != save_path:
+                raise ValueError(f"잘못된 파일명: {filename}")
 
             # 포맷별 저장 처리
             if format_type == "json":

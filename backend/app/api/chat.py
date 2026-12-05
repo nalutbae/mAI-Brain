@@ -13,7 +13,9 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.auth_jwt import get_current_user
 
 from app.config import ChatMode, get_settings
 from app.core.agent_runner import detect_agent_mode, run_agent
@@ -234,7 +236,7 @@ async def _handle_normal_mode(request: ChatRequest, store) -> ChatResponse:
     )
 
 
-@router.get("/history/{session_id}", response_model=list[ChatHistoryItem])
+@router.get("/history/{session_id}", response_model=list[ChatHistoryItem], dependencies=[Depends(get_current_user)])
 async def get_chat_history(session_id: str):
     """세션 대화 기록 조회."""
     store = get_session_store()

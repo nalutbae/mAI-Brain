@@ -221,6 +221,7 @@ export async function uploadDocument(file: File): Promise<Document> {
 
   const response = await fetch(`${API_BASE_URL}/api/documents/upload`, {
     method: "POST",
+    credentials: "include",
     body: formData,
   });
 
@@ -251,6 +252,7 @@ export async function uploadMultipleDocuments(files: File[]): Promise<Document[]
 
   const response = await fetch(`${API_BASE_URL}/api/documents/upload-multiple`, {
     method: "POST",
+    credentials: "include",
     body: formData,
   });
 
@@ -262,7 +264,7 @@ export async function uploadMultipleDocuments(files: File[]): Promise<Document[]
 }
 
 export async function getDocuments(): Promise<Document[]> {
-  const response = await fetch(`${API_BASE_URL}/api/documents`);
+  const response = await fetch(`${API_BASE_URL}/api/documents`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
   }
@@ -273,6 +275,7 @@ export async function getDocuments(): Promise<Document[]> {
 export async function deleteDocument(id: string): Promise<{ message: string; document_id: string }> {
   const response = await fetch(`${API_BASE_URL}/api/documents/${id}`, {
     method: "DELETE",
+    credentials: "include",
   });
 
   if (!response.ok) {
@@ -505,7 +508,7 @@ export interface Session {
 }
 
 export async function getSessions(): Promise<Session[]> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions`);
+  const response = await fetch(`${API_BASE_URL}/api/sessions`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
   }
@@ -520,6 +523,7 @@ export async function getSessions(): Promise<Session[]> {
 export async function createSession(title: string): Promise<Session> {
   const response = await fetch(`${API_BASE_URL}/api/sessions`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title }),
   });
@@ -532,7 +536,7 @@ export async function createSession(title: string): Promise<Session> {
 }
 
 export async function getSession(id: string): Promise<{ session: Session; messages: ChatMessage[] }> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions/${id}`);
+  const response = await fetch(`${API_BASE_URL}/api/sessions/${id}`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
   }
@@ -546,6 +550,7 @@ export async function getSession(id: string): Promise<{ session: Session; messag
 export async function deleteSession(id: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/sessions/${id}`, {
     method: "DELETE",
+    credentials: "include",
   });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
@@ -696,7 +701,7 @@ export async function updateQAPair(
 export async function exportEvaluationResults(format: string = "json"): Promise<Blob> {
   const response = await fetch(
     `${API_BASE_URL}/api/evaluation/results/export?format=${format}`,
-    { headers: { "Content-Type": "application/json" } },
+    { credentials: "include", headers: { "Content-Type": "application/json" } },
   );
   if (!response.ok) throw new Error(`Export failed: ${response.status}`);
   return response.blob();
@@ -1195,7 +1200,7 @@ export function exportAllSessionsUrl(format: ExportFormat = "markdown"): string 
  */
 export async function downloadSessionExport(sessionId: string, format: ExportFormat): Promise<void> {
   const url = exportSessionUrl(sessionId, format);
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`Export failed: ${response.status} ${response.statusText}`);
   }
@@ -1221,7 +1226,7 @@ export async function downloadSessionExport(sessionId: string, format: ExportFor
  */
 export async function downloadAllSessionsExport(format: ExportFormat): Promise<void> {
   const url = exportAllSessionsUrl(format);
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`Export failed: ${response.status} ${response.statusText}`);
   }
@@ -1345,6 +1350,7 @@ export async function textToSpeech(
 ): Promise<Blob> {
   const response = await fetch(`${API_BASE_URL}/api/voice/tts`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       text,

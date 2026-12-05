@@ -5,7 +5,9 @@ PUT  /api/service-chat/config     — 설정 업데이트
 POST /api/service-chat/config/reload — 파일 리로드 (직접 편집 후)
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.auth_jwt import require_admin
 
 from app.core.service_chat_config import get_service_chat_config_store
 from app.models.service_chat import ServiceChatConfig
@@ -21,7 +23,7 @@ def get_service_chat_config():
     return config.model_dump(exclude_none=True)
 
 
-@router.put("/config")
+@router.put("/config", dependencies=[Depends(require_admin)])
 def update_service_chat_config(updates: dict):
     """서비스 챗봇 설정 업데이트.
 
@@ -36,7 +38,7 @@ def update_service_chat_config(updates: dict):
         raise HTTPException(status_code=400, detail=f"설정 업데이트 실패: {e}")
 
 
-@router.post("/config/reload")
+@router.post("/config/reload", dependencies=[Depends(require_admin)])
 def reload_service_chat_config():
     """JSON 파일 리로드 — 운영자가 파일을 직접 편집한 후 호출."""
     store = get_service_chat_config_store()

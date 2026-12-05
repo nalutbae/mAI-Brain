@@ -8,9 +8,12 @@ import json
 import re
 from pathlib import Path
 from typing import Optional
+import logging
 
 from app.models.service_chat import ServiceChatConfig
 from app.models.workspace import DATA_DIR
+
+logger = logging.getLogger(__name__)
 
 # ── 데이터 저장 경로 ──────────────────────────────────────────────────────
 
@@ -47,10 +50,17 @@ class ServiceChatConfigStore:
                 raw = json.loads(self.config_path.read_text(encoding="utf-8"))
                 self._config = ServiceChatConfig(**raw)
             except Exception as e:
-                print(f"[ServiceChatConfig] 설정 로드 실패, 기본값 사용: {e}")
+                logger.warning("설정 로드 실패, 기본값 사용: %s", e)
                 self._config = ServiceChatConfig()
         else:
-            self._config = ServiceChatConfig()
+            # 저장소에 포함된 예시 설정이 있으면 그것으로 시작한다.
+            example = self.config_path.with_name("service_chat_config.example.json")
+            try:
+                raw = json.loads(example.read_text(encoding="utf-8")) if example.exists() else {}
+                self._config = ServiceChatConfig(**raw)
+            except Exception as e:
+                logger.warning("예시 설정 로드 실패, 기본값 사용: %s", e)
+                self._config = ServiceChatConfig()
             self._save()
 
     def _save(self):

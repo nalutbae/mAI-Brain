@@ -374,7 +374,7 @@ export default function KnowledgeGraphPage() {
       if (clicked) {
         setSelectedNode(clicked);
         // 엔티티 상세 조회
-        fetch(`/api/kg/entity/${clicked.id}`)
+        fetch(`${process.env.NEXT_PUBLIC_API_URL ?? ""}/api/kg/entity/${clicked.id}`, { credentials: "include" })
           .then((r) => r.json())
           .then(setNodeDetail)
           .catch(() => setNodeDetail(null));

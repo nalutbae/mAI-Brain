@@ -120,8 +120,21 @@ async def scalar_html():
 
 
 # ── 라우터 등록 ───────────────────────────────────────────────────────────
+# 접근 정책
+# - _CHAT: 로그인 사용자, 위젯 토큰, 또는 PUBLIC_CHAT_ENABLED=true 일 때 익명
+# - _LOGIN: 로그인 사용자
+# - _ADMIN_WRITES: 조회는 로그인 사용자, 변경은 관리자
+# 인증 없이 열린 경로: /health, /api/auth/login|register|logout,
+#   GET /api/service-chat/config, POST /api/widget/{id}/token (라우터 파일에서 개별 지정)
+from fastapi import Depends
+from app.core.auth_jwt import get_current_user, require_chat_access, require_user_admin_for_writes
+
+_CHAT = [Depends(require_chat_access)]
+_LOGIN = [Depends(get_current_user)]
+_ADMIN_WRITES = [Depends(require_user_admin_for_writes)]
+
 from app.api import documents
-app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
+app.include_router(documents.router, prefix="/api/documents", dependencies=_ADMIN_WRITES, tags=["documents"])
 
 from app.api import (
     chat,
@@ -138,19 +151,19 @@ from app.api import (
     widget,
     workspace,
 )
-app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
-app.include_router(chat_stream.router, prefix="/api/chat/stream", tags=["chat-stream"])
-app.include_router(chunking.router, prefix="/api/chunking", tags=["chunking"])
-app.include_router(context.router, prefix="/api/context", tags=["context"])
-app.include_router(cross_reasoning.router, prefix="/api/cross-reasoning", tags=["cross-reasoning"])
-app.include_router(evaluation.router, prefix="/api/evaluation", tags=["evaluation"])
-app.include_router(feedback.router, prefix="/api/feedback", tags=["feedback"])
-app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
-app.include_router(settings_api.router, prefix="/api/settings", tags=["settings"])
-app.include_router(voice.router, prefix="/api/voice", tags=["voice"])
+app.include_router(chat.router, prefix="/api/chat", dependencies=_CHAT, tags=["chat"])
+app.include_router(chat_stream.router, prefix="/api/chat/stream", dependencies=_CHAT, tags=["chat-stream"])
+app.include_router(chunking.router, prefix="/api/chunking", dependencies=_ADMIN_WRITES, tags=["chunking"])
+app.include_router(context.router, prefix="/api/context", dependencies=_LOGIN, tags=["context"])
+app.include_router(cross_reasoning.router, prefix="/api/cross-reasoning", dependencies=_LOGIN, tags=["cross-reasoning"])
+app.include_router(evaluation.router, prefix="/api/evaluation", dependencies=_ADMIN_WRITES, tags=["evaluation"])
+app.include_router(feedback.router, prefix="/api/feedback", dependencies=_LOGIN, tags=["feedback"])
+app.include_router(sessions.router, prefix="/api/sessions", dependencies=_LOGIN, tags=["sessions"])
+app.include_router(settings_api.router, prefix="/api/settings", dependencies=_ADMIN_WRITES, tags=["settings"])
+app.include_router(voice.router, prefix="/api/voice", dependencies=_LOGIN, tags=["voice"])
 app.include_router(widget.router, prefix="/api/widget", tags=["widget"])
-app.include_router(workspace.router, prefix="/api/workspaces", tags=["workspaces"])
-app.include_router(system_prompt.router, prefix="/api/prompts", tags=["prompts"])
+app.include_router(workspace.router, prefix="/api/workspaces", dependencies=_ADMIN_WRITES, tags=["workspaces"])
+app.include_router(system_prompt.router, prefix="/api/prompts", dependencies=_ADMIN_WRITES, tags=["prompts"])
 
 # ── API 키 관리 (관리자용) ──────────────────────────────────────────────────
 from app.api import api_keys, auth, admin_users
@@ -172,4 +185,4 @@ app.include_router(v1.router, prefix="/api/v1", tags=["v1"])
 
 # ── 지식 그래프 ──────────────────────────────────────────────────────────────
 from app.api import knowledge_graph
-app.include_router(knowledge_graph.router, prefix="/api", tags=["knowledge-graph"])
+app.include_router(knowledge_graph.router, prefix="/api", dependencies=_ADMIN_WRITES, tags=["knowledge-graph"])
