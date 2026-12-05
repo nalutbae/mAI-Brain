@@ -133,3 +133,16 @@ def test_save_file_tool_stays_in_export_dir(tmp_path, monkeypatch):
         path = tools._resolve_export_path(requested)
         assert path.parent == (tmp_path / "exports").resolve()
         assert path.suffix in {".txt", ".md", ".json", ".csv"}
+
+
+def test_vector_db_backends_have_settings():
+    """Chroma/PGVector 백엔드가 참조하는 설정 필드가 모두 정의되어 있어야 한다."""
+    import re
+    from pathlib import Path
+
+    from app.config import Settings
+
+    source = (Path(__file__).resolve().parent.parent / "app/core/vectordb.py").read_text()
+    used = set(re.findall(r"settings\.([a-z_]+)", source))
+    missing = used - set(Settings.model_fields)
+    assert not missing, f"Settings에 없는 필드: {missing}"

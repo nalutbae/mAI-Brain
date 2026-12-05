@@ -22,6 +22,8 @@
 - 백엔드 slim 이미지 변형(`BACKEND_EXTRAS`), 개발용 `compose.dev.yml`
 - GitHub Actions CI, GHCR 릴리스 워크플로, Dependabot, 이슈·PR 템플릿
 - `LICENSE`(MIT), `SECURITY.md`, `CONTRIBUTING.md`
+- 영어 README, 설치 가이드, 설정 레퍼런스(`docs/`)
+- 샘플 문서와 `make demo`, `Makefile`
 
 ### Changed
 
@@ -34,7 +36,8 @@
 - 교차 추론: 코드 블록 없는 JSON 응답에서 하위 질문을 파싱하지 못하던 문제
 - 교차 추론: 모순이 없을 때 신뢰도가 오히려 낮게 계산되던 문제
 - PGVector upsert에서 `psycopg2` 미임포트로 실패하던 문제
+- Chroma·PGVector 백엔드가 참조하던 설정 필드(`CHROMA_*`, `PG_DSN`)가 없어 시작하지 못하던 문제
 
 ### Removed
 
-- 사용하지 않던 `app/agent` 패키지, `/api/agent` 라우터, 중복 에이전트 도구·SDK 사본, 일회성 패치 스크립트
+- 사용하지 않던 `app/agent` 패키지, `core/widget_auth.py`, `/api/agent` 라우터, 중복 에이전트 도구·SDK 사본, 일회성 패치 스크립트

@@ -1,91 +1,82 @@
 # mAI-Brain
 
-**도메인 특화 RAG 챗봇 프레임워크** — 어떤 업무든 문서와 설정만으로 나만의 AI 챗봇을 구축할 수 있습니다.
+**English** | [한국어](README.ko.md)
 
-## 아키텍처
+**A domain-focused RAG chatbot framework.** Turn your documents into an AI assistant with an admin UI, then embed it on any website.
 
+> The default prompts and UI are currently in Korean. Making the response language and UI text configurable is on the roadmap ([OPEN_SOURCE_READINESS.md](OPEN_SOURCE_READINESS.md)).
+
+## Features
+
+- **Ingestion**: PDF, EPUB, TXT, MD and CSV out of the box; DOCX, DOC, HWP, XLSX, XLS and web URLs with the `doc-parsers` extra; OCR for scanned files (tesseract, surya)
+- **Retrieval**: hybrid dense + sparse search, query expansion, bge reranker, configurable chunking profiles
+- **Generation**: five answer modes (fact lookup, summary, column writing, reasoning, creative), inline citations, session memory
+- **Cross-document reasoning**: splits a question into sub-queries and reports where sources agree or conflict
+- **Knowledge graph**: extracts entities and relations from your documents
+- **Workspaces**: separate collections and system prompts per document set
+- **Evaluation and feedback**: measure RAG quality with Q&A sets, collect answer feedback
+- **Agent tools**: web search, document summary, charts, file export
+- **Embedding**: web widget and JS SDK for customer-facing chatbots, API-key protected `/api/v1`
+- **Multiple providers**: switch LLMs (DeepSeek, Ollama, any OpenAI-compatible API) and embeddings (OpenAI, Jina, Cohere, Ollama, bge-m3) from the admin UI, with fallback
+- **Vector stores**: Qdrant (default), Chroma, PGVector
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Next.js admin UI and chat] --> API
+    W[Web widget / JS SDK] --> API
+    EXT[External apps /api/v1] --> API
+    subgraph API[FastAPI backend]
+        ING[Ingestion<br/>parsers, OCR, chunking, embeddings]
+        Q[Query and generation<br/>query expansion, hybrid search, reranker, LLM]
+    end
+    ING --> VDB[(Qdrant / Chroma / PGVector)]
+    Q --> VDB
+    Q --> LLM[LLM providers]
 ```
-사용자 질문 → 벡터DB 검색(Qdrant) → LLM 응답(DeepSeek/OpenAI/Ollama)
-                                    ↑
-                              문서 → 벡터 임베딩 → 저장
-```
 
-## 기술 스택
+| Component | Technology |
+|-----------|------------|
+| Frontend | Next.js 16 (static export) + nginx |
+| Backend | FastAPI, Python 3.11+ |
+| Vector DB | Qdrant (default), Chroma, PGVector |
+| Deployment | Docker Compose |
 
-| 구성요소 | 기술 |
-|----------|------|
-| 프론트엔드 | Next.js 16 (정적) + nginx |
-| 백엔드 | FastAPI + Python 3.11+ |
-| 벡터DB | Qdrant |
-| 임베딩 | OpenAI API / Ollama 로컬 / bge-m3 |
-| LLM | DeepSeek API / ollama-cloud / any OpenAI-compatible |
-| 배포 | Docker Compose |
-
-## 기능
-
-- **4가지 채팅 모드**: 팩트 조회, 요약, 컬럼 작성, 추론
-- **추론 강도 선택**: 강한/중간/약한 근거 필터링
-- **세션 기반 대화**: 이전 대화 컨텍스트 유지
-- **다양한 문서 형식**: PDF, EPUB, TXT, MD, CSV 기본 지원. `doc-parsers` extra 설치 시 DOCX, DOC, HWP, XLSX, XLS, HTML/URL 지원 (OCR 포함)
-- **문서 관리**: 웹 UI에서 업로드/삭제/상태 확인
-
-## 빠른 시작
+## Quick start
 
 ```bash
-# 1. 환경변수 설정
-cp .env.example .env
-# .env 파일 수정 (API 키 등)
-
-# 2. 문서 업로드
-# data/uploads/ 디렉토리에 PDF/EPUB/TXT 파일 복사
-
-# 3. 실행
-docker compose up -d --build
-
-# 4. 접속
-open http://localhost:3000
-
-# 5. 초기 관리자 비밀번호 확인 (.env에서 ADMIN_PASSWORD를 비워 둔 경우)
-docker compose logs backend | grep "초기 관리자"
+cp .env.example .env      # add your LLM and embedding API keys
+ADMIN_PASSWORD=choose-a-password make demo
 ```
 
-## 설정
+`make demo` starts the stack and uploads the documents in `examples/sample-docs`.
+Open `http://localhost:3000`, sign in as the admin, and ask something like
+"How many remote days per week are allowed?"
 
-`.env` 파일에서 다음을 설정하세요:
+To start without sample data, run `make up` (or `docker compose up -d --build`) and upload documents from the admin UI.
 
-```env
-# 임베딩 프로바이더: api (OpenAI), ollama (로컬), local (bge-m3)
-EMBEDDING_PROVIDER=api
-OPENAI_API_KEY=sk-...
+More: [Installation](docs/installation.md) · [Configuration reference](docs/configuration.md) · [Chatbot SDK](chatbot_sdk/README.md) (Korean for now)
 
-# LLM 프로바이더: deepseek, ollama-cloud (관리자 설정 화면에서 OpenAI 호환 프로바이더 추가 가능)
-LLM_PROVIDER=deepseek
-DEEPSEEK_API_KEY=sk-...
+## Access control
 
-# 접근 정책 (자세한 내용은 SECURITY.md)
-PUBLIC_CHAT_ENABLED=true     # 로그인 없이 채팅 허용 (서비스 챗봇 SDK용)
-ALLOW_REGISTRATION=true      # 누구나 회원가입 허용
+| Endpoint | Who can call it |
+|----------|-----------------|
+| `/api/chat`, `/api/chat/stream` | Signed-in users, widget tokens, or anyone when `PUBLIC_CHAT_ENABLED=true` |
+| `GET /api/service-chat/config`, `/api/widget/{id}/token` | Public |
+| Sessions, feedback, voice, context, cross-reasoning, agent files | Signed-in users |
+| Documents, workspaces, chunking, evaluation, knowledge graph, settings, prompts | Read: signed-in users. Write: admins |
+| Widget management, API keys, user management | Admins |
+| `/api/v1/*` | `X-API-Key` header |
 
-# 앱 이름 (UI에 표시)
-APP_NAME=mAI-Brain
-```
+Interactive API docs are served at `http://localhost:3000/scalar`.
 
-## 접근 제어
+## Contributing and security
 
-| 경로 | 접근 |
-|------|------|
-| `/api/chat`, `/api/chat/stream` | 로그인 사용자, 위젯 토큰, 또는 `PUBLIC_CHAT_ENABLED=true`일 때 익명 |
-| `/api/service-chat/config` (GET), `/api/widget/{id}/token` | 공개 |
-| 세션, 피드백, 음성, 컨텍스트, 교차추론 | 로그인 사용자 |
-| 문서, 워크스페이스, 청킹, 평가, 지식그래프, 설정, 프롬프트 | 조회는 로그인 사용자, 변경은 관리자 |
-| 위젯 관리, API 키, 사용자 관리 | 관리자 |
-| `/api/v1/*` | `X-API-Key` 헤더 |
+- How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Reporting vulnerabilities and production checklist: [SECURITY.md](SECURITY.md)
+- Release notes: [CHANGELOG.md](CHANGELOG.md)
 
-## 기여와 보안
+## License
 
-- 기여 방법: [CONTRIBUTING.md](CONTRIBUTING.md)
-- 보안 취약점 제보와 운영 체크리스트: [SECURITY.md](SECURITY.md)
-
-## 라이선스
-
-MIT License — 자유롭게 사용, 수정, 배포하세요.
+[MIT](LICENSE)

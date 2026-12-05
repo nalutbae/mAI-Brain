@@ -31,16 +31,19 @@ NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
 ```bash
 # 백엔드
 cd backend
-uv run pytest tests/test_security.py   # 외부 서비스 없이 실행되는 테스트
-uv run pytest                           # 일부 테스트는 Qdrant와 LLM API 키가 필요합니다
+uv run pytest                    # 단위 테스트 (외부 서비스 불필요)
+uv run pytest -m integration     # Qdrant가 필요한 통합 테스트 (docker compose up -d qdrant)
+uvx ruff@0.14.0 check app tests  # 린트
 
 # 프론트엔드
 cd frontend
-npm run lint
+npx eslint .
 npx tsc --noEmit
 ```
 
 새 기능이나 버그 수정에는 가능한 한 테스트를 함께 추가해 주세요. 외부 API 호출은 mock 처리해 CI에서 키 없이 돌 수 있게 해 주세요.
+
+루트에서 `make test`, `make lint`로 한 번에 실행할 수도 있습니다. CI(GitHub Actions)도 같은 검사를 실행합니다.
 
 ## 브랜치와 커밋
 

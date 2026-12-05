@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     # 벡터 DB 선택
     vector_db: VectorDBType = VectorDBType.QDRANT
 
+    # Chroma (VECTOR_DB=chroma). chroma_host가 비어 있으면 로컬 영구 저장소 사용
+    chroma_persist_dir: str = "data/chroma"
+    chroma_host: str = ""
+    chroma_port: int = 8000
+
+    # PGVector (VECTOR_DB=pgvector). 예: postgresql://user:password@localhost:5432/mai_brain
+    pg_dsn: str = ""
+
     # 임베딩 (레거시 — provider_settings.json이 우선)
     embedding_provider: EmbeddingProviderType = EmbeddingProviderType.LOCAL
 

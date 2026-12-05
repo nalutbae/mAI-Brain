@@ -152,7 +152,7 @@ PyMuPDF 라이선스는 특히 중요합니다. 기본 의존성에 들어 있�
 
 ## 우선순위 체크리스트
 
-진행 상황(2026-12-05): 1단계 중 코드·문서 작업은 끝났습니다. 남은 것은 이력 스캔·정리와 의존성 라이선스 검토입니다. 기본 LLM 프로바이더 불일치(`.env.example`, compose, `config.py`)는 범용성 작업에서 함께 정리합니다.
+진행 상황(2026-12-05): 1단계 코드·문서 작업과 2단계 대부분을 마쳤습니다. 남은 것은 이력 스캔·정리와 의존성 라이선스 검토입니다. 기본 LLM 프로바이더 불일치(`.env.example`, compose, `config.py`)는 범용성 작업에서 함께 정리합니다.
 
 1단계를 끝내기 전에는 저장소를 공개하지 않는 것을 권합니다. 2단계는 첫 공개 릴리스(v0.x)와 함께, 3단계는 공개 후 커뮤니티 반응을 보며 진행합니다.
 
@@ -172,14 +172,18 @@ PyMuPDF 라이선스는 특히 중요합니다. 기본 의존성에 들어 있�
 
 ### 2단계: 첫 릴리스와 함께
 
-- [ ] GitHub Actions CI(lint, 타입 검사, 테스트, 빌드)와 Dependabot
-- [ ] 중복 모듈(`agent/` 대 `core/agent_tools/`, SDK 사본) 정리, 미등록 라우터 정리
-- [ ] 핵심 로직 단위 테스트 추가
-- [ ] 운영용/개발용 compose 분리, 이미지 버전 고정, 비루트 실행
-- [ ] 로컬 임베딩·pytest를 extra로 분리하고 slim 이미지 제공
-- [ ] 영어 README, 설치·설정 레퍼런스 문서, 데모 화면
-- [ ] 샘플 문서와 한 줄 데모 명령
-- [ ] 버전 단일화, CHANGELOG, GHCR 이미지 릴리스 자동화
+- [x] GitHub Actions CI(lint, 타입 검사, 테스트, 빌드)와 Dependabot
+- [x] 중복 모듈(`agent/` 대 `core/agent_tools/`, SDK 사본) 정리, 미등록 라우터 정리
+- [x] 기존 테스트 복구(121개 통과), 보안 테스트 추가
+- [ ] 청커·파서·인용 파서 단위 테스트 추가
+- [x] 운영용/개발용 compose 분리, 이미지 버전 고정, 비루트 실행
+- [x] 로컬 임베딩·pytest를 extra로 분리하고 slim 이미지 제공
+- [x] 영어 README, 설치·설정 레퍼런스 문서
+- [ ] README용 스크린샷·데모 GIF
+- [x] 샘플 문서와 한 줄 데모 명령
+- [x] 버전 단일화, CHANGELOG, GHCR 이미지 릴리스 자동화
+
+2단계 작업 중 발견해 고친 버그: 에이전트 `save_file` 임의 경로 쓰기, 교차 추론 JSON 파싱과 신뢰도 계산, PGVector upsert `NameError`, Chroma·PGVector 설정 필드 누락. 프론트엔드 eslint는 기존 위반 4개 규칙(`no-explicit-any`, `set-state-in-effect`, `immutability`, `no-unescaped-entities`, 총 61건)을 경고로 낮춰 두었으며 점진적으로 고쳐야 합니다.
 
 ### 3단계: 공개 후
 
