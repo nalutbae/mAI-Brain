@@ -11,7 +11,7 @@ mAI-Brain을 실행하는 방법은 세 가지입니다. 처음이라면 Docker 
 ## 1. Docker Compose
 
 ```bash
-git clone <저장소 주소> mai-brain && cd mai-brain
+git clone https://github.com/nalutbae/mAI-Brain.git mai-brain && cd mai-brain
 cp .env.example .env
 ```
 
@@ -103,5 +103,5 @@ NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
 ## 다음 단계
 
 - 모든 설정 항목: [configuration.md](configuration.md)
-- 운영 보안 체크리스트: [../SECURITY.md](../SECURITY.md)
-- 웹사이트에 챗봇 붙이기: [../chatbot_sdk/README.md](../chatbot_sdk/README.md)
+- 운영 배포 체크리스트: [operations/deployment.md](operations/deployment.md)
+- 웹사이트에 챗봇 붙이기: [guides/service-chatbot.md](guides/service-chatbot.md)

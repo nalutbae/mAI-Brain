@@ -52,7 +52,7 @@ ADMIN_PASSWORD=원하는비밀번호 make demo
 
 샘플 없이 실행만 하려면 `make up`(또는 `docker compose up -d --build`)을 사용하고, 문서는 관리자 화면에서 올립니다.
 
-자세한 내용: [설치 가이드](docs/installation.md) · [설정 레퍼런스](docs/configuration.md) · [챗봇 SDK](chatbot_sdk/README.md)
+자세한 내용은 [문서 사이트](https://nalutbae.github.io/mAI-Brain/)를 보세요: [빠른 시작](docs/quickstart.md) · [설치](docs/installation.md) · [설정 레퍼런스](docs/configuration.md) · [운영 체크리스트](docs/operations/deployment.md)
 
 ## 접근 제어
 
@@ -60,7 +60,8 @@ ADMIN_PASSWORD=원하는비밀번호 make demo
 |------|------|
 | `/api/chat`, `/api/chat/stream` | 로그인 사용자, 위젯 토큰, 또는 `PUBLIC_CHAT_ENABLED=true`일 때 익명 |
 | `/api/service-chat/config` (GET), `/api/widget/{id}/token` | 공개 |
-| 세션, 피드백, 음성, 컨텍스트, 교차추론, 에이전트 파일 | 로그인 사용자 |
+| 세션·컨텍스트(본인 세션만, 관리자는 전체), 피드백 제출, 음성, 교차추론, 에이전트 파일 | 로그인 사용자 |
+| 피드백 조회·통계 | 관리자 |
 | 문서, 워크스페이스, 청킹, 평가, 지식그래프, 설정, 프롬프트 | 조회는 로그인 사용자, 변경은 관리자 |
 | 위젯 관리, API 키, 사용자 관리 | 관리자 |
 | `/api/v1/*` | `X-API-Key` 헤더 |

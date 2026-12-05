@@ -56,7 +56,7 @@ Open `http://localhost:3000`, sign in as the admin, and ask something like
 
 To start without sample data, run `make up` (or `docker compose up -d --build`) and upload documents from the admin UI.
 
-More: [Installation](docs/installation.md) · [Configuration reference](docs/configuration.md) · [Chatbot SDK](chatbot_sdk/README.md) (Korean for now)
+More in the [documentation site](https://nalutbae.github.io/mAI-Brain/) (Korean for now): [Quick start](docs/quickstart.md) · [Installation](docs/installation.md) · [Configuration reference](docs/configuration.md) · [Production checklist](docs/operations/deployment.md)
 
 ## Access control
 
@@ -64,7 +64,8 @@ More: [Installation](docs/installation.md) · [Configuration reference](docs/con
 |----------|-----------------|
 | `/api/chat`, `/api/chat/stream` | Signed-in users, widget tokens, or anyone when `PUBLIC_CHAT_ENABLED=true` |
 | `GET /api/service-chat/config`, `/api/widget/{id}/token` | Public |
-| Sessions, feedback, voice, context, cross-reasoning, agent files | Signed-in users |
+| Sessions and context (own sessions only; admins see all), feedback submission, voice, cross-reasoning, agent files | Signed-in users |
+| Feedback list and stats | Admins |
 | Documents, workspaces, chunking, evaluation, knowledge graph, settings, prompts | Read: signed-in users. Write: admins |
 | Widget management, API keys, user management | Admins |
 | `/api/v1/*` | `X-API-Key` header |

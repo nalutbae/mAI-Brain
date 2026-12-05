@@ -1,4 +1,4 @@
-.PHONY: help up dev down logs demo test test-integration lint
+.PHONY: help up dev down logs demo test test-integration lint docs
 
 help:
 	@echo "make up               전체 스택 실행 (docker compose)"
@@ -9,6 +9,7 @@ help:
 	@echo "make test             백엔드 단위 테스트"
 	@echo "make test-integration Qdrant 통합 테스트 (Qdrant 실행 필요)"
 	@echo "make lint             백엔드·프론트엔드 린트"
+	@echo "make docs             문서 사이트 미리보기 (http://127.0.0.1:8000)"
 
 up:
 	mkdir -p data/uploads backend/data docker_volume/models
@@ -36,3 +37,6 @@ test-integration:
 lint:
 	cd backend && uvx ruff@0.14.0 check app tests
 	cd frontend && npx eslint . && npx tsc --noEmit
+
+docs:
+	uvx --with 'mkdocs-material==9.*' mkdocs serve

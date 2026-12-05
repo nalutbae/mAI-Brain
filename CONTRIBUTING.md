@@ -43,7 +43,7 @@ npx tsc --noEmit
 
 새 기능이나 버그 수정에는 가능한 한 테스트를 함께 추가해 주세요. 외부 API 호출은 mock 처리해 CI에서 키 없이 돌 수 있게 해 주세요.
 
-루트에서 `make test`, `make lint`로 한 번에 실행할 수도 있습니다. CI(GitHub Actions)도 같은 검사를 실행합니다.
+루트에서 `make test`, `make lint`로 한 번에 실행할 수도 있습니다. 문서 사이트는 `make docs`로 미리 봅니다. CI(GitHub Actions)도 같은 검사를 실행합니다.
 
 ## 브랜치와 커밋
 
