@@ -19,7 +19,12 @@ def _point(pid: int, source: str, value: float) -> dict:
     return {
         "id": pid,
         "vector": {"dense": [value] * DIM, "sparse": {"테스트": 0.5, f"tok{pid}": 0.3}},
-        "payload": {"source": source, "text": f"{source} chunk {pid}", "chunk_index": pid},
+        "payload": {
+            "source": source,
+            "document_id": f"doc-{source}",
+            "text": f"{source} chunk {pid}",
+            "chunk_index": pid,
+        },
     }
 
 
@@ -63,3 +68,23 @@ def test_upsert_search_and_delete_by_source(vdb):
 
 def test_health_check(vdb):
     assert vdb.health_check()
+
+
+def test_copy_and_delete_by_document(vdb):
+    vdb.create_collection(dim=DIM)
+    vdb.upsert([_point(1, "a.txt", 0.1), _point(2, "a.txt", 0.2), _point(3, "b.txt", 0.9)])
+
+    ws = f"{vdb.collection_name}_ws"
+    vdb.create_collection(dim=DIM, collection_name=ws)
+    try:
+        assert vdb.copy_document("doc-a.txt", ws) == 2
+        hits = vdb.search(query_dense=[0.1] * DIM, query_sparse={"테스트": 1.0}, limit=10, collection_name=ws)
+        assert {h.payload["source"] for h in hits} == {"a.txt"}
+
+        assert vdb.delete_by_document("doc-a.txt", ws) == 2
+        assert vdb.search(query_dense=[0.1] * DIM, limit=10, collection_name=ws) == []
+        # 원본 컬렉션은 그대로
+        assert len(vdb.search(query_dense=[0.1] * DIM, limit=10)) == 3
+        assert vdb.delete_by_document("doc-a.txt", "no_such_collection") == 0
+    finally:
+        vdb.delete_collection(ws)

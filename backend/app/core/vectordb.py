@@ -126,6 +126,31 @@ class VectorDBProvider(ABC):
         ...
 
     @abstractmethod
+    def delete_by_document(self, document_id: str, collection_name: Optional[str] = None) -> int:
+        """문서 ID로 포인트 삭제.
+
+        Returns:
+            삭제된 포인트 수
+        """
+        ...
+
+    @abstractmethod
+    def copy_document(
+        self,
+        document_id: str,
+        target_collection: str,
+        source_collection: Optional[str] = None,
+    ) -> int:
+        """한 문서의 포인트(벡터 + 페이로드)를 다른 컬렉션으로 복사.
+
+        대상 컬렉션은 미리 만들어 두어야 하며, 같은 ID의 포인트는 덮어씁니다.
+
+        Returns:
+            복사된 포인트 수
+        """
+        ...
+
+    @abstractmethod
     def collection_exists(self, collection_name: Optional[str] = None) -> bool:
         """컬렉션 존재 여부 확인 (None이면 기본 컬렉션)."""
         ...
@@ -371,6 +396,66 @@ class QdrantVectorDB(VectorDBProvider):
         logger.info("소스 '%s' 포인트 %d개 삭제", source, deleted_count)
         return deleted_count
 
+    def _document_filter(self, document_id: str):
+        return self._models.Filter(
+            must=[
+                self._models.FieldCondition(
+                    key="document_id",
+                    match=self._models.MatchValue(value=document_id),
+                )
+            ]
+        )
+
+    def delete_by_document(self, document_id: str, collection_name: Optional[str] = None) -> int:
+        """문서 ID로 포인트 삭제."""
+        name = self._collection(collection_name)
+        if not self._client.collection_exists(name):
+            return 0
+        count = self._client.count(
+            collection_name=name, count_filter=self._document_filter(document_id)
+        ).count
+        if count:
+            self._client.delete(
+                collection_name=name,
+                points_selector=self._models.FilterSelector(
+                    filter=self._document_filter(document_id)
+                ),
+            )
+        return count
+
+    def copy_document(
+        self,
+        document_id: str,
+        target_collection: str,
+        source_collection: Optional[str] = None,
+    ) -> int:
+        """scroll로 원본 포인트를 벡터째 읽어 대상 컬렉션에 upsert."""
+        source = self._collection(source_collection)
+        copied = 0
+        offset = None
+        while True:
+            records, offset = self._client.scroll(
+                collection_name=source,
+                scroll_filter=self._document_filter(document_id),
+                limit=256,
+                offset=offset,
+                with_payload=True,
+                with_vectors=True,
+            )
+            if records:
+                self._client.upsert(
+                    collection_name=target_collection,
+                    points=[
+                        self._models.PointStruct(id=r.id, vector=r.vector, payload=r.payload)
+                        for r in records
+                    ],
+                )
+                copied += len(records)
+            if offset is None:
+                break
+        logger.info("문서 %s 포인트 %d개 복사: '%s' → '%s'", document_id, copied, source, target_collection)
+        return copied
+
     def collection_exists(self, collection_name: Optional[str] = None) -> bool:
         """컬렉션 존재 여부 확인."""
         return self._client.collection_exists(self._collection(collection_name))
@@ -598,6 +683,40 @@ class ChromaVectorDB(VectorDBProvider):
         collection.delete(ids=results["ids"])
         logger.info("ChromaDB: 소스 '%s' 포인트 %d개 삭제", source, count)
         return count
+
+    def delete_by_document(self, document_id: str, collection_name: Optional[str] = None) -> int:
+        """문서 ID로 포인트 삭제."""
+        if not self.collection_exists(collection_name):
+            return 0
+        collection = self._get_collection(collection_name)
+        results = collection.get(where={"document_id": document_id}, include=[])
+        if not results["ids"]:
+            return 0
+        collection.delete(ids=results["ids"])
+        return len(results["ids"])
+
+    def copy_document(
+        self,
+        document_id: str,
+        target_collection: str,
+        source_collection: Optional[str] = None,
+    ) -> int:
+        """원본 컬렉션에서 문서 포인트를 임베딩째 읽어 대상 컬렉션에 upsert."""
+        source = self._get_collection(source_collection)
+        results = source.get(
+            where={"document_id": document_id},
+            include=["embeddings", "metadatas", "documents"],
+        )
+        ids = results["ids"]
+        if not ids:
+            return 0
+        self._get_collection(target_collection).upsert(
+            ids=ids,
+            embeddings=results["embeddings"],
+            metadatas=results["metadatas"],
+            documents=results["documents"],
+        )
+        return len(ids)
 
     def collection_exists(self, collection_name: Optional[str] = None) -> bool:
         """컬렉션 존재 여부 확인 (조회만 하고 새로 만들지 않는다)."""
@@ -905,6 +1024,55 @@ class PGVectorDB(VectorDBProvider):
             )
             conn.commit()
             logger.info("PGVector: 소스 '%s' 포인트 %d개 삭제", source, count)
+            return count
+        finally:
+            conn.close()
+
+    def delete_by_document(self, document_id: str, collection_name: Optional[str] = None) -> int:
+        """문서 ID로 행 삭제."""
+        if not self.collection_exists(collection_name):
+            return 0
+        coll = self._coll(collection_name)
+        conn = self._get_sync_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute(f"DELETE FROM {coll} WHERE document_id = %s;", (document_id,))
+            count = cur.rowcount
+            conn.commit()
+            return count
+        finally:
+            conn.close()
+
+    def copy_document(
+        self,
+        document_id: str,
+        target_collection: str,
+        source_collection: Optional[str] = None,
+    ) -> int:
+        """INSERT ... SELECT로 테이블 간 행 복사."""
+        source = self._coll(source_collection)
+        target = self._coll(target_collection)
+        cols = "id, document_id, source, text, chunk_index, page, embedding, payload"
+        conn = self._get_sync_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                f"""
+                INSERT INTO {target} ({cols})
+                SELECT {cols} FROM {source} WHERE document_id = %s
+                ON CONFLICT (id) DO UPDATE SET
+                    document_id = EXCLUDED.document_id,
+                    source = EXCLUDED.source,
+                    text = EXCLUDED.text,
+                    chunk_index = EXCLUDED.chunk_index,
+                    page = EXCLUDED.page,
+                    embedding = EXCLUDED.embedding,
+                    payload = EXCLUDED.payload;
+                """,
+                (document_id,),
+            )
+            count = cur.rowcount
+            conn.commit()
             return count
         finally:
             conn.close()

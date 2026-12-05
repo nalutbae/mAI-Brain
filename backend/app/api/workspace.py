@@ -9,6 +9,7 @@
 - POST   /api/workspaces/{id}/documents     — 문서 할당
 - DELETE  /api/workspaces/{id}/documents    — 문서 해제
 - GET    /api/workspaces/{id}/documents     — 워크스페이스 내 문서 목록
+- POST   /api/workspaces/{id}/sync          — 워크스페이스 컬렉션 재구성
 - POST   /api/workspaces/{id}/search        — 워크스페이스 내 검색
 """
 
@@ -23,7 +24,7 @@ from app.models.workspace import (
     WorkspaceDocumentAssign,
     WorkspaceListResponse,
 )
-from app.core.workspace import get_workspace_store
+from app.core.workspace import WorkspaceSyncError, get_workspace_store
 
 logger = logging.getLogger(__name__)
 
@@ -83,11 +84,14 @@ def delete_workspace(workspace_id: str):
 def assign_documents(workspace_id: str, data: WorkspaceDocumentAssign):
     """워크스페이스에 문서 할당.
     
-    문서를 워크스페이스에 할당하면, 해당 워크스페이스의 컬렉션에서 
-    검색 시 이 문서의 벡터가 포함됩니다.
+    문서의 벡터를 기본 컬렉션에서 워크스페이스 컬렉션으로 복사합니다.
+    복사에 실패하면 할당은 저장된 채 503을 돌려주며, /sync로 다시 시도할 수 있습니다.
     """
     store = get_workspace_store()
-    workspace = store.assign_documents(workspace_id, data.document_ids)
+    try:
+        workspace = store.assign_documents(workspace_id, data.document_ids)
+    except WorkspaceSyncError as e:
+        raise HTTPException(status_code=503, detail=f"문서는 할당됐지만 {e}. /sync로 다시 시도하세요.")
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
     return workspace
@@ -95,12 +99,31 @@ def assign_documents(workspace_id: str, data: WorkspaceDocumentAssign):
 
 @router.delete("/{workspace_id}/documents", response_model=Workspace)
 def unassign_documents(workspace_id: str, data: WorkspaceDocumentAssign):
-    """워크스페이스에서 문서 해제"""
+    """워크스페이스에서 문서 해제 (워크스페이스 컬렉션의 벡터도 삭제)"""
     store = get_workspace_store()
-    workspace = store.unassign_documents(workspace_id, data.document_ids)
+    try:
+        workspace = store.unassign_documents(workspace_id, data.document_ids)
+    except WorkspaceSyncError as e:
+        raise HTTPException(status_code=503, detail=f"문서는 해제됐지만 {e}. /sync로 다시 시도하세요.")
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
     return workspace
+
+
+@router.post("/{workspace_id}/sync")
+def sync_workspace(workspace_id: str):
+    """워크스페이스 컬렉션을 할당된 문서 기준으로 다시 만듭니다.
+
+    0.2.0 이전에 할당한 문서(컬렉션이 비어 있음)나 임베딩 모델 변경 후 복구에 씁니다.
+    """
+    store = get_workspace_store()
+    try:
+        copied = store.sync_workspace(workspace_id)
+    except WorkspaceSyncError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    if copied is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    return {"workspace_id": workspace_id, "points_copied": copied}
 
 
 @router.get("/{workspace_id}/documents")

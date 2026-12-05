@@ -223,6 +223,15 @@ def index_document(
         _tracker.complete(document_id, len(chunks))
         logger.info("인덱싱 완료: %s → %d 청크", filename, len(chunks))
 
+        # 이 문서를 가진 워크스페이스 컬렉션에 다시 복사
+        if vdb is None:
+            try:
+                from app.core.workspace import get_workspace_store
+
+                get_workspace_store().on_document_indexed(document_id)
+            except Exception as e:
+                logger.error("워크스페이스 동기화 실패 (%s): %s", document_id, e)
+
         # 5. 지식 그래프 자동 추출 (백그라운드)
         try:
             from app.core.kg_extractor import KGExtractor

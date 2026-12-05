@@ -761,11 +761,20 @@ async def delete_document(document_id: str):
             detail=f"문서를 찾을 수 없습니다: document_id={document_id}",
         )
 
+    # 벡터 DB에서 청크 삭제 (기본 컬렉션 + 워크스페이스 컬렉션)
+    vdb = get_vector_db()
+    try:
+        vdb.delete_by_document(document_id)
+    except Exception as e:
+        logger.error("문서 %s 벡터 삭제 실패: %s", document_id, e)
+        raise HTTPException(status_code=503, detail=f"벡터 DB에서 삭제하지 못했습니다: {e}")
+
+    from app.core.workspace import get_workspace_store
+
+    get_workspace_store().on_document_deleted(document_id)
+
     # 트래커에서 삭제
     tracker.delete(document_id)
-
-    # TODO: Qdrant에서도 해당 문서의 청크 삭제 필요
-    # indexer에서 delete_document 함수 구현 후 호출
 
     return {"message": "문서가 삭제되었습니다.", "document_id": document_id}
 
