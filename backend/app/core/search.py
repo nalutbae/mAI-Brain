@@ -113,6 +113,7 @@ def hybrid_search(
     collection_name: Optional[str] = None,
     workspace_doc_ids: Optional[list[str]] = None,
     query_expansion: Optional[str] = None,
+    rerank: bool = True,
 ) -> SearchResult:
     """벡터 DB 검색 + 리랭킹 수행.
 
@@ -256,9 +257,12 @@ def hybrid_search(
             page=payload.get("page"),
         ))
 
-    # 4. 리랭킹 (활성화 시)
-    reranker = get_reranker()
-    if reranker is not None and hits:
+    # 4. 리랭킹 (활성화 시). rerank=False면 후보를 그대로 돌려준다
+    #    (쿼리 확장처럼 여러 검색 결과를 합친 뒤 한 번만 리랭크할 때)
+    reranker = get_reranker() if rerank else None
+    if not rerank:
+        pass
+    elif reranker is not None and hits:
         min_score = get_settings().reranker_min_score
         hits = reranker.rerank(
             query=query,

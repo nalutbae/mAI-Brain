@@ -15,9 +15,10 @@ from __future__ import annotations
 import json
 
 import logging
+from typing import Optional
 
 from starlette.concurrency import run_in_threadpool
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.config import ChatMode, get_settings
@@ -25,7 +26,8 @@ from app.core.agent_runner import detect_agent_mode, run_agent
 from app.core.context_manager import get_context_manager
 from app.core.llm_stream import get_llm_stream_client
 from app.core.search import hybrid_search, SearchResult
-from app.core.session_store import get_session_store
+from app.core.auth_jwt import require_chat_access
+from app.core.session_store import can_continue_session, get_session_store
 from app.models.chat import ChatRequest
 from app.core.citation_parser import parse_citations
 
@@ -35,7 +37,11 @@ router = APIRouter()
 
 
 @router.post("")
-async def stream_chat(request: ChatRequest, req: Request):
+async def stream_chat(
+    request: ChatRequest,
+    req: Request,
+    user: Optional[dict] = Depends(require_chat_access),
+):
     """채팅 스트리밍 요청 처리.
 
     SSE(Server-Sent Events) 형식으로 LLM 응답을 점진적으로 전송한다.
@@ -87,14 +93,14 @@ async def stream_chat(request: ChatRequest, req: Request):
     session_id = request.session_id
     if session_id:
         session = store.get_session(session_id)
-        if session is None:
+        if session is None or not can_continue_session(session, user):
             error_json = json.dumps({"error": f"세션을 찾을 수 없습니다: {session_id}"}, ensure_ascii=False)
             async def error_stream():
                 yield f"event: error\ndata: {error_json}\n\n"
             return StreamingResponse(error_stream(), media_type="text/event-stream")
     else:
         title = request.question[:30] + ("..." if len(request.question) > 30 else "")
-        session_data = store.create_session(title=title)
+        session_data = store.create_session(title=title, user_id=user["id"] if user else None)
         session_id = session_data["session_id"]
 
     # 2. 워크스페이스 컬렉션 결정

@@ -77,9 +77,12 @@ class TestSessionStore:
 
     def test_list_sessions(self):
         """세션 목록 — 최근순."""
-        s1 = self.store.create_session(title="첫째")
-        s2 = self.store.create_session(title="둘째")
-        sessions = self.store.list_sessions()
+        self.store.create_session(title="첫째", user_id="u1")
+        self.store.create_session(title="둘째", user_id="u1")
+        self.store.create_session(title="남의 것", user_id="u2")
+        sessions = self.store.list_sessions(user_id="u1")
+        assert self.store.count_sessions(user_id="u1") == 2
+        assert "남의 것" not in [s["title"] for s in sessions]
         assert len(sessions) >= 2
         # 최근 생성이 먼저
         titles = [s["title"] for s in sessions]
@@ -505,7 +508,7 @@ class TestChatAPI:
 
     def test_get_chat_history(self):
         """GET /api/chat/history/{session_id} — 대화 기록 조회."""
-        session = self.test_store.create_session(title="기록 테스트")
+        session = self.test_store.create_session(title="기록 테스트", user_id="test-user")
         sid = session["session_id"]
 
         self.test_store.add_message(sid, "user", "질문", mode="fact")

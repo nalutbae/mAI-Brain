@@ -13,10 +13,12 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.context_manager import get_context_manager
-from app.core.session_store import get_session_store
+from app.api.sessions import require_session_access
+from app.core.auth_jwt import get_current_user
+from app.core.session_store import can_access_session, get_session_store
 from app.models.context import (
     ContextSummary,
     PinnedDocument,
@@ -30,16 +32,16 @@ router = APIRouter()
 
 
 @router.post("/pin", response_model=PinnedDocument)
-def pin_document(request: PinDocumentRequest):
+def pin_document(request: PinDocumentRequest, user: dict = Depends(get_current_user)):
     """문서를 세션에 고정.
 
     고정된 문서는 해당 세션의 컨텍스트에 항상 포함됩니다.
     """
     store = get_session_store()
 
-    # 세션 존재 확인
+    # 세션 존재·권한 확인
     session = store.get_session(request.session_id)
-    if session is None:
+    if session is None or not can_access_session(session, user):
         raise HTTPException(
             status_code=404,
             detail=f"세션을 찾을 수 없습니다: {request.session_id}",
@@ -56,7 +58,7 @@ def pin_document(request: PinDocumentRequest):
     )
 
 
-@router.delete("/pin/{session_id}/{document_id}", response_model=dict)
+@router.delete("/pin/{session_id}/{document_id}", response_model=dict, dependencies=[Depends(require_session_access)])
 def unpin_document(session_id: str, document_id: str):
     """문서 고정 해제."""
     ctx = get_context_manager()
@@ -71,7 +73,7 @@ def unpin_document(session_id: str, document_id: str):
     return {"message": "문서 고정이 해제되었습니다.", "session_id": session_id, "document_id": document_id}
 
 
-@router.get("/pins/{session_id}", response_model=list[PinnedDocument])
+@router.get("/pins/{session_id}", response_model=list[PinnedDocument], dependencies=[Depends(require_session_access)])
 def get_pinned_documents(session_id: str):
     """세션에 고정된 문서 목록 조회."""
     store = get_session_store()
@@ -97,7 +99,7 @@ def get_pinned_documents(session_id: str):
     ]
 
 
-@router.post("/summarize/{session_id}", response_model=SummarizeResponse)
+@router.post("/summarize/{session_id}", response_model=SummarizeResponse, dependencies=[Depends(require_session_access)])
 def summarize_history(session_id: str, max_recent: int = 10):
     """세션 대화 기록 수동 요약.
 
@@ -135,7 +137,7 @@ def summarize_history(session_id: str, max_recent: int = 10):
     )
 
 
-@router.get("/summary/{session_id}", response_model=Optional[ContextSummary])
+@router.get("/summary/{session_id}", response_model=Optional[ContextSummary], dependencies=[Depends(require_session_access)])
 def get_summary(session_id: str):
     """세션의 현재 요약 조회.
 

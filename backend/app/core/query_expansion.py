@@ -299,6 +299,7 @@ class QueryExpander:
                 mode=mode,
                 session_id=session_id,
                 collection_name=collection_name,
+                rerank=False,  # 합친 뒤 search.py에서 한 번만 리랭크
             )
             return result.hits, expansion
 
@@ -315,6 +316,7 @@ class QueryExpander:
                 mode=mode,
                 session_id=session_id,
                 collection_name=collection_name,
+                rerank=False,  # 합친 뒤 search.py에서 한 번만 리랭크
             )
             merged = self._merge_hits(hyde_result.hits, original_result.hits)
             return merged, expansion
@@ -328,6 +330,7 @@ class QueryExpander:
                     mode=mode,
                     session_id=session_id,
                     collection_name=collection_name,
+                    rerank=False,  # 합친 뒤 search.py에서 한 번만 리랭크
                 )
                 all_hits.extend(result.hits)
             except Exception as exc:

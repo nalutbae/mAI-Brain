@@ -17,10 +17,11 @@ import json
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from app.core.session_store import get_session_store
+from app.core.auth_jwt import get_current_user
+from app.core.session_store import can_access_session, get_session_store
 from app.models.session import (
     SessionCreateRequest,
     SessionDetailResponse,
@@ -33,19 +34,36 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _get_owned_session(session_id: str, user: dict) -> dict:
+    """세션을 조회하고 접근 권한을 확인한다. 남의 세션은 존재 여부도 숨긴다(404)."""
+    session = get_session_store().get_session(session_id)
+    if session is None or not can_access_session(session, user):
+        raise HTTPException(status_code=404, detail=f"세션을 찾을 수 없습니다: {session_id}")
+    return session
+
+
+def require_session_access(session_id: str, user: dict = Depends(get_current_user)) -> dict:
+    """경로의 session_id에 접근 권한이 있는지 확인하는 의존성 (다른 라우터에서도 사용)."""
+    return _get_owned_session(session_id, user)
+
+
+def _is_admin(user: dict) -> bool:
+    return user.get("role") == "admin"
+
+
 # --------------------------------------------------------------------------- #
 # 세션 CRUD
 # --------------------------------------------------------------------------- #
 
 @router.post("", response_model=SessionResponse)
-def create_session(request: SessionCreateRequest):
+def create_session(request: SessionCreateRequest, user: dict = Depends(get_current_user)):
     """새 대화 세션 생성.
 
     세션 ID가 자동으로 발급되며, 이후 채팅 요청 시 session_id를 전달하면
     이전 대화 컨텍스트가 유지됩니다.
     """
     store = get_session_store()
-    session = store.create_session(title=request.title)
+    session = store.create_session(title=request.title, user_id=user["id"])
 
     return SessionResponse(
         session_id=session["session_id"],
@@ -60,10 +78,13 @@ def create_session(request: SessionCreateRequest):
 def list_sessions(
     limit: int = Query(default=50, ge=1, le=200, description="페이지 크기"),
     offset: int = Query(default=0, ge=0, description="오프셋"),
+    all_users: bool = Query(default=False, description="관리자: 모든 사용자의 세션"),
+    user: dict = Depends(get_current_user),
 ):
-    """세션 목록 조회 (최근 업데이트순)."""
+    """내 세션 목록 조회 (최근 업데이트순). 관리자는 all_users=true로 전체를 볼 수 있습니다."""
     store = get_session_store()
-    sessions = store.list_sessions(limit=limit, offset=offset)
+    see_all = all_users and _is_admin(user)
+    sessions = store.list_sessions(limit=limit, offset=offset, user_id=user["id"], all_users=see_all)
 
     session_responses = []
     for s in sessions:
@@ -78,7 +99,7 @@ def list_sessions(
 
     return SessionListResponse(
         sessions=session_responses,
-        total=len(session_responses),
+        total=store.count_sessions(user_id=user["id"], all_users=see_all),
     )
 
 
@@ -94,15 +115,12 @@ async def export_all_sessions(
         description="내보내기 형식: markdown, json, csv",
         pattern="^(markdown|json|csv)$",
     ),
+    user: dict = Depends(get_current_user),
 ):
-    """전체 세션 대화 내보내기 (Markdown/JSON/CSV).
-
-    모든 세션의 대화 내역을 선택한 형식으로 다운로드합니다.
-    """
+    """내 세션 대화 전체 내보내기 (Markdown/JSON/CSV, 최근 200개)."""
     store = get_session_store()
 
-    # 전체 세션 조회 (최대 200개)
-    sessions = store.list_sessions(limit=200, offset=0)
+    sessions = store.list_sessions(limit=200, offset=0, user_id=user["id"])
 
     # 각 세션의 메시지 조회
     sessions_with_messages = []
@@ -143,17 +161,10 @@ async def export_all_sessions(
 # --------------------------------------------------------------------------- #
 
 @router.get("/{session_id}", response_model=SessionDetailResponse)
-def get_session_detail(session_id: str):
+def get_session_detail(session_id: str, user: dict = Depends(get_current_user)):
     """세션 상세 조회 (대화 내역 포함)."""
     store = get_session_store()
-
-    # 세션 존재 확인
-    session = store.get_session(session_id)
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"세션을 찾을 수 없습니다: {session_id}",
-        )
+    session = _get_owned_session(session_id, user)
 
     # 대화 메시지 조회
     messages = store.get_messages(session_id)
@@ -168,9 +179,10 @@ def get_session_detail(session_id: str):
 
 
 @router.delete("/{session_id}")
-def delete_session(session_id: str):
+def delete_session(session_id: str, user: dict = Depends(get_current_user)):
     """세션 및 대화 기록 삭제."""
     store = get_session_store()
+    _get_owned_session(session_id, user)
 
     deleted = store.delete_session(session_id)
     if not deleted:
@@ -277,19 +289,11 @@ async def export_session(
         description="내보내기 형식: markdown, json, csv",
         pattern="^(markdown|json|csv)$",
     ),
+    user: dict = Depends(get_current_user),
 ):
-    """세션 대화 내보내기 (Markdown/JSON/CSV).
-
-    지정된 세션의 전체 대화 내역을 선택한 형식으로 다운로드합니다.
-    """
+    """세션 대화 내보내기 (Markdown/JSON/CSV)."""
     store = get_session_store()
-
-    session = store.get_session(session_id)
-    if session is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"세션을 찾을 수 없습니다: {session_id}",
-        )
+    session = _get_owned_session(session_id, user)
 
     messages = store.get_messages(session_id, limit=10000)
 

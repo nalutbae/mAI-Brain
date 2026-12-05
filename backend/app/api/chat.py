@@ -17,7 +17,7 @@ from typing import Optional
 from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.core.auth_jwt import get_current_user
+from app.core.auth_jwt import get_current_user, require_chat_access
 
 from app.config import ChatMode, get_settings
 from app.core.agent_runner import detect_agent_mode, run_agent
@@ -41,7 +41,7 @@ router = APIRouter()
 
 
 @router.post("", response_model=ChatResponse | AgentResponse)
-async def create_chat(request: ChatRequest):
+async def create_chat(request: ChatRequest, user: Optional[dict] = Depends(require_chat_access)):
     """채팅 요청 처리.
 
     플로우:
@@ -63,7 +63,7 @@ async def create_chat(request: ChatRequest):
         return await _handle_agent_mode(cleaned_query, request.session_id)
 
     # ── 일반 채팅 모드 ──────────────────────────────────────────────── #
-    return await _handle_normal_mode(request, store)
+    return await _handle_normal_mode(request, store, user)
 
 
 async def _handle_agent_mode(query: str, session_id: Optional[str]) -> AgentResponse:
@@ -88,19 +88,21 @@ async def _handle_agent_mode(query: str, session_id: Optional[str]) -> AgentResp
         )
 
 
-async def _handle_normal_mode(request: ChatRequest, store) -> ChatResponse:
+async def _handle_normal_mode(request: ChatRequest, store, user: Optional[dict] = None) -> ChatResponse:
     """검색·LLM 호출이 모두 동기이므로 스레드 풀에서 실행한다 (이벤트 루프 차단 방지)."""
-    return await run_in_threadpool(_handle_normal_mode_sync, request, store)
+    return await run_in_threadpool(_handle_normal_mode_sync, request, store, user)
 
 
-def _handle_normal_mode_sync(request: ChatRequest, store) -> ChatResponse:
+def _handle_normal_mode_sync(request: ChatRequest, store, user: Optional[dict] = None) -> ChatResponse:
     """일반 채팅 모드 처리 (기존 로직)"""
+    from app.core.session_store import can_continue_session
+
     # 1. 세션 확인 / 자동 생성
     session_id = request.session_id
     if session_id:
-        # 기존 세션 확인
+        # 기존 세션 확인 (남의 세션은 이어갈 수 없음)
         session = store.get_session(session_id)
-        if session is None:
+        if session is None or not can_continue_session(session, user):
             raise HTTPException(
                 status_code=404,
                 detail=f"세션을 찾을 수 없습니다: {session_id}",
@@ -108,7 +110,7 @@ def _handle_normal_mode_sync(request: ChatRequest, store) -> ChatResponse:
     else:
         # 새 세션 자동 생성
         title = request.question[:30] + ("..." if len(request.question) > 30 else "")
-        session_data = store.create_session(title=title)
+        session_data = store.create_session(title=title, user_id=user["id"] if user else None)
         session_id = session_data["session_id"]
 
     # 1.5 워크스페이스 컬렉션 결정
@@ -243,13 +245,15 @@ def _handle_normal_mode_sync(request: ChatRequest, store) -> ChatResponse:
     )
 
 
-@router.get("/history/{session_id}", response_model=list[ChatHistoryItem], dependencies=[Depends(get_current_user)])
-def get_chat_history(session_id: str):
-    """세션 대화 기록 조회."""
+@router.get("/history/{session_id}", response_model=list[ChatHistoryItem])
+def get_chat_history(session_id: str, user: dict = Depends(get_current_user)):
+    """세션 대화 기록 조회 (내 세션 또는 관리자)."""
+    from app.core.session_store import can_access_session
+
     store = get_session_store()
 
     session = store.get_session(session_id)
-    if session is None:
+    if session is None or not can_access_session(session, user):
         raise HTTPException(
             status_code=404,
             detail=f"세션을 찾을 수 없습니다: {session_id}",

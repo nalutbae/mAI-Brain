@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.feedback import get_feedback_analyzer
 from app.models.feedback import (
@@ -23,6 +23,8 @@ from app.models.feedback import (
     FeedbackSuggestion,
     FeedbackType,
 )
+
+from app.core.auth_jwt import require_admin
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,7 @@ def create_feedback(request: FeedbackCreate):
     return feedback
 
 
-@router.get("", response_model=list[Feedback])
+@router.get("", response_model=list[Feedback], dependencies=[Depends(require_admin)])
 def list_feedback(
     feedback_type: Optional[FeedbackType] = Query(None, description="피드백 유형 필터"),
     session_id: Optional[str] = Query(None, description="세션 ID 필터"),
@@ -65,6 +67,8 @@ def list_feedback(
 
     if session_id:
         feedbacks = analyzer.store.list_by_session(session_id)
+        if feedback_type:
+            feedbacks = [f for f in feedbacks if f.feedback_type == feedback_type]
     elif feedback_type:
         feedbacks = analyzer.store.list_by_type(feedback_type)
     else:
@@ -73,7 +77,7 @@ def list_feedback(
     return feedbacks[:limit]
 
 
-@router.get("/stats", response_model=FeedbackStats)
+@router.get("/stats", response_model=FeedbackStats, dependencies=[Depends(require_admin)])
 def get_feedback_stats():
     """피드백 통계 조회.
 
@@ -83,7 +87,7 @@ def get_feedback_stats():
     return analyzer.compute_stats()
 
 
-@router.get("/suggestions", response_model=list[FeedbackSuggestion])
+@router.get("/suggestions", response_model=list[FeedbackSuggestion], dependencies=[Depends(require_admin)])
 def get_feedback_suggestions():
     """자동 개선 제안 조회.
 
@@ -100,7 +104,7 @@ def get_feedback_suggestions():
     return analyzer.generate_suggestions()
 
 
-@router.get("/session/{session_id}", response_model=list[Feedback])
+@router.get("/session/{session_id}", response_model=list[Feedback], dependencies=[Depends(require_admin)])
 def get_session_feedback(session_id: str):
     """세션별 피드백 조회."""
     analyzer = get_feedback_analyzer()
