@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.auth_jwt import require_admin
 
 from app.core.service_chat_config import get_service_chat_config_store
-from app.models.service_chat import ServiceChatConfig
 
 router = APIRouter()
 

@@ -25,7 +25,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, Query
 from fastapi.responses import StreamingResponse
 
 from app.config import get_settings
-from app.core.task_queue import TaskQueue, TaskStatus, get_task_queue
+from app.core.task_queue import TaskStatus, get_task_queue
 from app.core.vectordb import get_vector_db
 from app.ingestion.indexer import SUPPORTED_EXTENSIONS, index_document, index_directory
 from app.ingestion.indexer import get_tracker
@@ -665,7 +665,6 @@ async def reindex_all_documents() -> dict:
     Query params:
         force: true면 기존 상태 무시하고 전체 재인덱싱 (기본 false)
     """
-    from fastapi import Query
 
     upload_dir = _get_upload_dir()
 
@@ -810,8 +809,6 @@ async def upload_url(url: str = Query(..., description="인덱싱할 웹페이�
         )
 
     # 텍스트를 임시 파일로 저장 후 인덱싱
-    import tempfile
-    import os
 
     # URL에서 파일명 생성
     domain = parsed.netloc.replace(".", "_").replace(":", "_")

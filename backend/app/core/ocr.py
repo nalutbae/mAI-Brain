@@ -22,7 +22,6 @@ PDF/이미지에서 텍스트, 표, 레이아웃을 추출합니다.
 from __future__ import annotations
 
 import gc
-import io
 import logging
 import re
 from dataclasses import dataclass, field

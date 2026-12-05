@@ -58,3 +58,19 @@ packages = ["app"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# 기본 실행에서는 외부 서비스가 필요한 통합 테스트를 제외한다
+addopts = "-m 'not integration'"
+markers = [
+    "integration: 실행 중인 Qdrant 등 외부 서비스가 필요한 테스트",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# 우선 확실한 오류만 검사하고, 규칙은 점진적으로 늘린다
+select = ["E9", "F63", "F7", "F82", "F401"]

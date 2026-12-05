@@ -5,18 +5,15 @@ SQLite 기반 사용자 관리. 역할은 admin / user 두 가지.
 JWT 액세스 토큰 발급.
 """
 
-import hashlib
-import json
 import logging
 import os
 import secrets
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 import bcrypt
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 

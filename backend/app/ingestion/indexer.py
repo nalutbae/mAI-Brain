@@ -20,10 +20,9 @@ from typing import Any, Optional
 
 from app.config import get_settings
 from app.core.embedding import EmbeddingProvider, EmbeddingResult, get_embedding_provider
-from app.core.vectordb import VectorDBProvider, get_vector_db, UpsertResult
+from app.core.vectordb import VectorDBProvider, get_vector_db
 from app.ingestion.chunker import Chunk, chunk_text
 from app.ingestion.parser import ExtractResult, extract_text
-from app.models.chunking import ChunkingProfile
 from app.core.chunker_profiles import chunk_with_profile, get_profile_store
 from app.models.document import IndexResult, IndexingStatus
 
@@ -227,7 +226,7 @@ def index_document(
         # 5. 지식 그래프 자동 추출 (백그라운드)
         try:
             from app.core.kg_extractor import KGExtractor
-            from app.core.kg_store import ensure_kg_collections, store_extraction_result
+            from app.core.kg_store import store_extraction_result
             from app.core.vectordb import QdrantVectorDB
 
             if isinstance(_vdb, QdrantVectorDB):

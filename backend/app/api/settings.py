@@ -13,7 +13,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.models.provider import (
-    EMBEDDING_PROVIDER_DEFAULTS,
     LLM_PROVIDER_DEFAULTS,
     EmbeddingProviderConfig,
     LLMProviderConfig,
@@ -437,7 +436,7 @@ def update_reranker_config(req: RerankerConfigUpdate):
     .env 파일 대신 런타임 설정을 업데이트합니다.
     설정은 프로세스 재시작 시 .env 값으로 초기화됩니다.
     """
-    from app.config import Settings, get_settings
+    from app.config import get_settings
     import os
 
     settings = get_settings()
@@ -527,7 +526,7 @@ def update_ocr_config(req: OcrConfigUpdate):
     provider: "surya" (기본, 한국어 고정밀), "tesseract" (폴백), "none" (비활성화)
     .env 파일에 영속화하고 런타임 설정도 갱신합니다.
     """
-    from app.config import Settings, get_settings
+    from app.config import get_settings
     import os
 
     settings = get_settings()

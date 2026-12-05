@@ -13,7 +13,6 @@
 """
 
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -115,7 +114,6 @@ def get_workspace_documents(workspace_id: str):
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
-    from app.core.qdrant import get_qdrant
     from app.ingestion.indexer import get_tracker
     from app.models.document import DocumentInfo, IndexingStatus
 

@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from app.config import ChatMode, get_settings
+from app.config import ChatMode
 from app.core.llm import get_llm_client
 from app.core.search import hybrid_search
 from app.models.evaluation import (

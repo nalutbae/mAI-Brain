@@ -22,15 +22,12 @@ from qdrant_client.models import (
 )
 
 from app.config import get_settings
-from app.core.vectordb import get_vector_db
 from app.models.knowledge_graph import (
-    Entity,
     EntityType,
     ExtractionResult,
     GraphData,
     GraphEdge,
     GraphNode,
-    Relation,
     RelationType,
 )
 

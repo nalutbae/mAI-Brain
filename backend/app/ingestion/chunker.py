@@ -1,6 +1,6 @@
 """조선어 청킹 모듈 - 텍스트를 조선어 문장 기준으로 분할하여 청크 생성"""
 
-from typing import List, Optional
+from typing import List
 from dataclasses import dataclass
 
 

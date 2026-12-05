@@ -4,8 +4,6 @@
 """
 
 import logging
-from datetime import datetime, timezone
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Response, HTTPException, status
 from pydantic import BaseModel

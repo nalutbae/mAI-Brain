@@ -13,7 +13,7 @@ from typing import Optional
 
 import httpx
 
-from app.config import ChatMode, ReasoningStrength, get_settings
+from app.config import ChatMode, ReasoningStrength
 from app.models.chat import SearchHit
 from app.models.provider import (
     LLMProviderConfig,
@@ -350,7 +350,6 @@ class LLMClient:
         요청: POST {base_url}  (base_url이 이미 /api/chat 전체 경로)
         응답: {"message": {"role": "assistant", "content": "..."}}
         """
-        import os
 
         base_url = provider.get_effective_base_url().rstrip("/")
         model = provider.get_effective_model()
@@ -413,7 +412,6 @@ class LLMClient:
         max_tokens: int = 2048,
     ) -> Optional[str]:
         """OpenAI Chat Completions 호환 API 공통 호출."""
-        import os
 
         base_url = provider.get_effective_base_url()
         model = provider.get_effective_model()

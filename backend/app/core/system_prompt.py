@@ -23,7 +23,6 @@ from app.models.system_prompt import (
     SystemPromptCreate,
     SystemPromptPreview,
     SystemPromptUpdate,
-    SUPPORTED_VARIABLES,
 )
 from app.models.workspace import DATA_DIR
 

@@ -16,7 +16,6 @@ QA pairs 관리:
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 

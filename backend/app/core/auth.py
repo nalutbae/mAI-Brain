@@ -8,7 +8,7 @@ X-API-Key 헤더를 검증하는 FastAPI 의존성과 미들웨어.
 import logging
 from typing import Optional
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyHeader
 
 from app.models.api_key import get_api_key_store
@@ -91,7 +91,6 @@ class ApiKeyMiddleware:
             return
 
         # /api/v1/ 경로 → X-API-Key 검증
-        import json
         from starlette.responses import JSONResponse
 
         # 헤더에서 X-API-Key 추출

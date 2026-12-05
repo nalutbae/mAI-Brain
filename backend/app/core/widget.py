@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from app.models.widget import WidgetConfig, WidgetTheme, WidgetConfigUpdate, WidgetTokenResponse
+from app.models.widget import WidgetConfig, WidgetTheme, WidgetConfigUpdate
 
 logger = logging.getLogger(__name__)
 

@@ -13,7 +13,6 @@ SearchHit 리스트와 매핑하여 Citation 객체 리스트를 생성합니다
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from app.models.chat import Citation, SearchHit
 

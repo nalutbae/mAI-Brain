@@ -256,7 +256,6 @@ class ContextManager:
         if pinned_docs:
             try:
                 from app.core.search import hybrid_search as _hybrid_search
-                from app.models.chat import SearchHit
 
                 for doc in pinned_docs:
                     doc_id = doc["document_id"]

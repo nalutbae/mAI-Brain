@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any, Optional
+from typing import Optional
 
 from app.core.agent_tools.registry import get_tool_registry
 from app.core.agent_tools.base import ToolResult
 from app.core.llm import get_llm_client
-from app.models.chat import AgentToolCall, AgentStep, AgentResponse
+from app.models.chat import AgentStep, AgentResponse
 
 logger = logging.getLogger(__name__)
 

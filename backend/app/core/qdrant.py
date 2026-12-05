@@ -215,7 +215,6 @@ class QdrantManager:
         Returns:
             [{document_id, filename, status, total_chunks}, ...]
         """
-        from collections import defaultdict
 
         # 고유 문서별 청크 수 집계
         doc_chunks: dict[str, dict] = {}  # document_id → {filename, chunks}

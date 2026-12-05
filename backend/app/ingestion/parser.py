@@ -19,11 +19,8 @@ OCR 파이프라인 (v3 — surya-ocr 통합):
 """
 
 from pathlib import Path
-from typing import Optional
 from dataclasses import dataclass
 import re
-import io
-import gc
 import logging
 
 import chardet
@@ -82,7 +79,7 @@ def _normalize_ocr_korean(text: str) -> str:
 
 def _ocr_page(pix: fitz.Pixmap) -> str:
     """PyMuPDF 페이지 픽스맵을 OCR 처리 (레거시 — app.core.ocr 사용 권장)"""
-    from app.core.ocr import _tesseract_ocr_page, _preprocess_for_ocr
+    from app.core.ocr import _tesseract_ocr_page
     from PIL import Image as PILImage
     img = PILImage.frombytes("RGB", [pix.width, pix.height], pix.samples)
     return _tesseract_ocr_page(img)
