@@ -62,12 +62,18 @@ class VectorDBProvider(ABC):
     """
 
     @abstractmethod
-    def create_collection(self, dim: int) -> None:
+    def create_collection(self, dim: int = 0, collection_name: Optional[str] = None) -> None:
         """컬렉션 생성 (존재하지 않을 때만).
 
         Args:
-            dim: dense 벡터 차원 수
+            dim: dense 벡터 차원 수 (0이면 임베딩 설정에서 결정)
+            collection_name: 컬렉션 이름 (None이면 기본 컬렉션)
         """
+        ...
+
+    @abstractmethod
+    def delete_collection(self, collection_name: str) -> bool:
+        """컬렉션 삭제. 존재하지 않아도 True."""
         ...
 
     @abstractmethod
@@ -120,8 +126,8 @@ class VectorDBProvider(ABC):
         ...
 
     @abstractmethod
-    def collection_exists(self) -> bool:
-        """컬렉션 존재 여부 확인."""
+    def collection_exists(self, collection_name: Optional[str] = None) -> bool:
+        """컬렉션 존재 여부 확인 (None이면 기본 컬렉션)."""
         ...
 
     @abstractmethod
@@ -201,15 +207,16 @@ class QdrantVectorDB(VectorDBProvider):
             return settings.ollama_embedding_dim
         return 1024  # bge-m3
 
-    def create_collection(self, dim: int = 0) -> None:
+    def create_collection(self, dim: int = 0, collection_name: Optional[str] = None) -> None:
         """컬렉션 생성 (dense + sparse 인덱스)."""
-        if self.collection_exists():
-            logger.info("컬렉션 '%s' 이미 존재", self._collection_name)
+        name = self._collection(collection_name)
+        if self.collection_exists(name):
+            logger.info("컬렉션 '%s' 이미 존재", name)
             return
 
         vector_size = dim or self._vector_size()
         self._client.create_collection(
-            collection_name=self._collection_name,
+            collection_name=name,
             vectors_config={
                 "dense": self._models.VectorParams(
                     size=vector_size,
@@ -228,7 +235,14 @@ class QdrantVectorDB(VectorDBProvider):
             ),
             replication_factor=1,
         )
-        logger.info("컬렉션 '%s' 생성 완료 (dim=%d)", self._collection_name, vector_size)
+        logger.info("컬렉션 '%s' 생성 완료 (dim=%d)", name, vector_size)
+
+    def delete_collection(self, collection_name: str) -> bool:
+        """컬렉션 삭제."""
+        if self._client.collection_exists(collection_name):
+            self._client.delete_collection(collection_name)
+            logger.info("컬렉션 '%s' 삭제", collection_name)
+        return True
 
     def upsert(self, points: list[dict[str, Any]]) -> UpsertResult:
         """포인트 대량 삽입/업데이트."""
@@ -357,9 +371,9 @@ class QdrantVectorDB(VectorDBProvider):
         logger.info("소스 '%s' 포인트 %d개 삭제", source, deleted_count)
         return deleted_count
 
-    def collection_exists(self) -> bool:
+    def collection_exists(self, collection_name: Optional[str] = None) -> bool:
         """컬렉션 존재 여부 확인."""
-        return self._client.collection_exists(self._collection_name)
+        return self._client.collection_exists(self._collection(collection_name))
 
     def get_info(self) -> VectorDBInfo:
         """컬렉션 정보 조회."""
@@ -478,11 +492,14 @@ class ChromaVectorDB(VectorDBProvider):
             return self._collection
 
         client = self._get_client()
-        self._collection = client.get_or_create_collection(
+        collection = client.get_or_create_collection(
             name=coll_name,
             metadata={"hnsw:space": "cosine"},
         )
-        return self._collection
+        # 기본 컬렉션만 캐시한다 (다른 컬렉션 조회가 기본 캐시를 덮어쓰지 않게)
+        if collection_name is None or collection_name == self._collection_name:
+            self._collection = collection
+        return collection
 
     def _get_dim(self) -> int:
         """임베딩 프로바이더에서 차원 수 결정."""
@@ -498,11 +515,18 @@ class ChromaVectorDB(VectorDBProvider):
             return settings.ollama_embedding_dim
         return 1024  # bge-m3
 
-    def create_collection(self, dim: int = 0) -> None:
+    def create_collection(self, dim: int = 0, collection_name: Optional[str] = None) -> None:
         """컬렉션 생성 (ChromaDB는 get_or_create이므로 항상 성공)."""
-        # ChromaDB는 get_or_create이므로 _get_collection()에서 처리
-        self._get_collection()
-        logger.info("ChromaDB 컬렉션 '%s' 준비 완료", self._collection_name)
+        self._get_collection(collection_name)
+        logger.info("ChromaDB 컬렉션 '%s' 준비 완료", collection_name or self._collection_name)
+
+    def delete_collection(self, collection_name: str) -> bool:
+        """컬렉션 삭제."""
+        if self.collection_exists(collection_name):
+            self._get_client().delete_collection(name=collection_name)
+            if collection_name == self._collection_name:
+                self._collection = None
+        return True
 
     def upsert(self, points: list[dict[str, Any]]) -> UpsertResult:
         """포인트 대량 삽입/업데이트."""
@@ -575,13 +599,16 @@ class ChromaVectorDB(VectorDBProvider):
         logger.info("ChromaDB: 소스 '%s' 포인트 %d개 삭제", source, count)
         return count
 
-    def collection_exists(self) -> bool:
-        """컬렉션 존재 여부 확인."""
+    def collection_exists(self, collection_name: Optional[str] = None) -> bool:
+        """컬렉션 존재 여부 확인 (조회만 하고 새로 만들지 않는다)."""
+        name = collection_name or self._collection_name
         try:
-            self._get_collection()
-            return True
+            collections = self._get_client().list_collections()
         except Exception:
             return False
+        # chromadb 버전에 따라 이름 문자열 또는 Collection 객체 목록을 돌려준다
+        names = {c if isinstance(c, str) else getattr(c, "name", "") for c in collections}
+        return name in names
 
     def get_info(self) -> VectorDBInfo:
         """컬렉션 정보 조회."""
@@ -660,8 +687,16 @@ class PGVectorDB(VectorDBProvider):
         )
 
     def _coll(self, override: Optional[str] = None) -> str:
-        """실제 사용할 컬렉션(테이블) 이름 반환."""
-        return override or self._collection_name
+        """실제 사용할 컬렉션(테이블) 이름 반환.
+
+        테이블 이름은 SQL에 직접 들어가므로 식별자 형식만 허용한다.
+        """
+        import re  # noqa: PLC0415
+
+        name = override or self._collection_name
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", name):
+            raise ValueError(f"허용되지 않는 컬렉션 이름: {name!r}")
+        return name
 
     async def _get_pool(self):
         """비동기 커넥션 풀 지연 초기화."""
@@ -737,16 +772,29 @@ class PGVectorDB(VectorDBProvider):
             ON {coll} USING hnsw (embedding vector_cosine_ops);
         """)
 
-    def create_collection(self, dim: int = 0) -> None:
+    def create_collection(self, dim: int = 0, collection_name: Optional[str] = None) -> None:
         """컬렉션(테이블) 생성."""
         vector_dim = dim or self._get_dim()
         conn = self._get_sync_conn()
         try:
             conn.autocommit = True
             cur = conn.cursor()
-            self._ensure_table(cur, vector_dim)
+            self._ensure_table(cur, vector_dim, collection_name)
             cur.close()
-            logger.info("PGVector 테이블 '%s' 준비 완료 (dim=%d)", self._collection_name, vector_dim)
+            logger.info("PGVector 테이블 '%s' 준비 완료 (dim=%d)", self._coll(collection_name), vector_dim)
+        finally:
+            conn.close()
+
+    def delete_collection(self, collection_name: str) -> bool:
+        """컬렉션(테이블) 삭제."""
+        coll = self._coll(collection_name)
+        conn = self._get_sync_conn()
+        try:
+            conn.autocommit = True
+            cur = conn.cursor()
+            cur.execute(f"DROP TABLE IF EXISTS {coll};")
+            cur.close()
+            return True
         finally:
             conn.close()
 
@@ -861,16 +909,14 @@ class PGVectorDB(VectorDBProvider):
         finally:
             conn.close()
 
-    def collection_exists(self) -> bool:
+    def collection_exists(self, collection_name: Optional[str] = None) -> bool:
         """테이블 존재 여부 확인."""
         conn = self._get_sync_conn()
         try:
             cur = conn.cursor()
             cur.execute(
-                "SELECT EXISTS ("
-                "SELECT FROM information_schema.tables "
-                f"WHERE table_name = '{self._collection_name}'"
-                ");"
+                "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = %s);",
+                (self._coll(collection_name),),
             )
             return cur.fetchone()[0]
         finally:

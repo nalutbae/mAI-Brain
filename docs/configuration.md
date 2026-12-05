@@ -58,7 +58,7 @@ LLM·임베딩 프로바이더는 관리자 화면(설정 → 프로바이더)�
 | `CHROMA_HOST` / `CHROMA_PORT` | `` / `8000` | 원격 Chroma 서버를 쓸 때 |
 | `PG_DSN` | | 예: `postgresql://user:password@localhost:5432/mai_brain` |
 
-> 현재 워크스페이스와 지식그래프 기능은 Qdrant에서만 동작합니다.
+> 지식그래프 기능은 현재 Qdrant에서만 동작합니다. 다른 벡터 DB에서는 `/api/kg/*`가 501을 돌려줍니다.
 
 ## 검색·청킹·리랭커
 

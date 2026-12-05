@@ -45,7 +45,10 @@ def _get_qdrant_client():
     """Qdrant 클라이언트를 가져옵니다 (QdrantVectorDB인 경우만)."""
     vdb = get_vector_db()
     if not isinstance(vdb, QdrantVectorDB):
-        raise HTTPException(status_code=500, detail="지식 그래프는 Qdrant에서만 지원됩니다.")
+        raise HTTPException(
+            status_code=501,
+            detail="지식 그래프는 현재 Qdrant(VECTOR_DB=qdrant)에서만 지원됩니다.",
+        )
     return vdb.client, vdb.collection_name
 
 

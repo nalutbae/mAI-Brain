@@ -24,23 +24,24 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """애플리케이션 수명 주기 관리"""
-    from app.core.qdrant import get_qdrant
+    from app.core.vectordb import get_vector_db
 
+    db_name = settings.vector_db.value
     max_retries = 30
     for attempt in range(1, max_retries + 1):
         try:
-            qdrant = get_qdrant()
-            if qdrant.health_check():
-                logger.info("Qdrant 연결 성공 (시도 %d/%d)", attempt, max_retries)
+            if get_vector_db().health_check():
+                logger.info("벡터 DB(%s) 연결 성공 (시도 %d/%d)", db_name, attempt, max_retries)
                 break
         except Exception:
             pass
         if attempt < max_retries:
-            logger.info("Qdrant 연결 대기 중... (시도 %d/%d)", attempt, max_retries)
+            logger.info("벡터 DB(%s) 연결 대기 중... (시도 %d/%d)", db_name, attempt, max_retries)
             await asyncio.sleep(2)
     else:
         logger.warning(
-            "Qdrant 연결 실패 (%d회 시도) - 서비스는 시작하지만 검색 기능이 동작하지 않을 수 있습니다",
+            "벡터 DB(%s) 연결 실패 (%d회 시도) - 서비스는 시작하지만 검색 기능이 동작하지 않을 수 있습니다",
+            db_name,
             max_retries,
         )
 

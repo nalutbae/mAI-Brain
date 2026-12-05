@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from app.config import get_settings
 from app.models.workspace import Workspace, WorkspaceCreate, WorkspaceUpdate, DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ class WorkspaceStore:
                 name="기본 워크스페이스",
                 description="모든 문서가 포함된 기본 워크스페이스",
                 system_prompt="",
-                vector_collection="mai_brain_documents",
+                vector_collection=get_settings().qdrant_collection_name,
                 document_ids=[],
             )
             self._workspaces[default.id] = default
@@ -75,7 +76,7 @@ class WorkspaceStore:
                 name="기본 워크스페이스",
                 description="모든 문서가 포함된 기본 워크스페이스",
                 system_prompt="",
-                vector_collection="mai_brain_documents",
+                vector_collection=get_settings().qdrant_collection_name,
                 document_ids=[],
             )
             self._workspaces["default"] = default
@@ -148,68 +149,46 @@ class WorkspaceStore:
         self._save()
         return workspace
 
-    # ── Qdrant 컬렉션 관리 ────────────────────────────────────────────────
+    # ── 벡터 DB 컬렉션 관리 (VectorDBProvider 경유) ──────────────────────
 
     def _ensure_collection(self, collection_name: str) -> bool:
-        """Qdrant 컬렉션이 없으면 생성"""
+        """컬렉션이 없으면 생성"""
         try:
-            from app.core.qdrant import get_qdrant
-            from qdrant_client import models
+            from app.core.vectordb import get_vector_db
 
-            qdrant = get_qdrant()
-
-            if qdrant.client.collection_exists(collection_name):
-                logger.info("컬렉션 이미 존재: %s", collection_name)
+            vdb = get_vector_db()
+            if vdb.collection_exists(collection_name):
                 return True
 
-            # 실제 임베딩 프로바이더에서 차원 감지 (Settings 기본값 대신)
-            from app.core.embedding import get_embedding_provider
+            # 실제 임베딩 프로바이더에서 차원 감지 (실패하면 백엔드 기본값)
+            dim = 0
             try:
-                emb = get_embedding_provider()
-                vector_size = emb.encode(["dim probe"]).dim
-            except Exception:
-                vector_size = qdrant.vector_size  # 폴백: 설정 기반 차원
+                from app.core.embedding import get_embedding_provider
 
-            qdrant.client.create_collection(
-                collection_name=collection_name,
-                vectors_config={
-                    "dense": models.VectorParams(
-                        size=vector_size,
-                        distance=models.Distance.COSINE,
-                    )
-                },
-                sparse_vectors_config={
-                    "sparse": models.SparseVectorParams(
-                        index=models.SparseIndexParams(on_disk=True),
-                    )
-                },
-                optimizers_config=models.OptimizersConfigDiff(
-                    indexing_threshold=20000,
-                ),
-                replication_factor=1,
-            )
-            logger.info("Qdrant 컬렉션 생성: %s (vector_size=%d)", collection_name, vector_size)
+                dim = get_embedding_provider().encode(["dim probe"]).dim
+            except Exception:
+                logger.warning("임베딩 차원 감지 실패 — 벡터 DB 기본값 사용")
+
+            vdb.create_collection(dim=dim, collection_name=collection_name)
+            logger.info("컬렉션 생성: %s (dim=%s)", collection_name, dim or "default")
             return True
         except Exception as e:
-            logger.error("Qdrant 컬렉션 생성 실패: %s — %s", collection_name, e)
+            logger.error("컬렉션 생성 실패: %s — %s", collection_name, e)
             return False
 
     def _delete_collection(self, collection_name: str) -> bool:
-        """Qdrant 컬렉션 삭제"""
-        # 기본 컬렉션은 삭제 금지
-        if collection_name == "mai_brain_documents":
+        """컬렉션 삭제 (기본 컬렉션은 삭제 금지)"""
+        from app.config import get_settings
+
+        if collection_name == get_settings().qdrant_collection_name:
             logger.warning("기본 컬렉션은 삭제할 수 없음: %s", collection_name)
             return False
         try:
-            from app.core.qdrant import get_qdrant
-            qdrant = get_qdrant()
-            if qdrant.client.collection_exists(collection_name):
-                qdrant.client.delete_collection(collection_name)
-                logger.info("Qdrant 컬렉션 삭제: %s", collection_name)
-                return True
-            return True  # 존재하지 않으면 성공
+            from app.core.vectordb import get_vector_db
+
+            return get_vector_db().delete_collection(collection_name)
         except Exception as e:
-            logger.error("Qdrant 컬렉션 삭제 실패: %s — %s", collection_name, e)
+            logger.error("컬렉션 삭제 실패: %s — %s", collection_name, e)
             return False
 
     def get_collection_name(self, workspace_id: str) -> str:

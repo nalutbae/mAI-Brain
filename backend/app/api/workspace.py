@@ -163,7 +163,7 @@ def search_workspace(
 
     from app.config import ChatMode
     from app.core.search import hybrid_search
-    from app.core.qdrant import get_qdrant
+    from app.core.vectordb import get_vector_db
 
     try:
         chat_mode = ChatMode(mode)
@@ -173,10 +173,9 @@ def search_workspace(
             detail=f"Invalid mode: {mode}. Use: fact, summary, column, reasoning",
         )
 
-    qdrant = get_qdrant()
     collection_name = workspace.vector_collection
 
-    if not qdrant.client.collection_exists(collection_name):
+    if not get_vector_db().collection_exists(collection_name):
         return {
             "hits": [],
             "query": query,
