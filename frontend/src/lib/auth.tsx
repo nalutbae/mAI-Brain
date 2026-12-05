@@ -77,6 +77,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
     }
     if (!res.ok) {
+      // 502~504: 백엔드가 아직 기동 중이거나 내려가 있음 (프록시가 HTML 오류 페이지를 돌려줌)
+      if (res.status >= 502 && res.status <= 504) {
+        throw new Error("백엔드 서버가 아직 시작 중이거나 응답하지 않습니다. 잠시 후 다시 시도해 주세요.");
+      }
       const detail = await res.json().catch(() => ({ detail: "로그인에 실패했습니다." }));
       throw new Error(detail.detail || "로그인에 실패했습니다.");
     }

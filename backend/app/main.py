@@ -45,8 +45,9 @@ async def lifespan(app: FastAPI):
             max_retries,
         )
 
-    # 임베딩 모델 사전 로드 (백그라운드 스레드에서 실행하여 이벤트 루프 블로킹 방지)
-    logger.info("임베딩 모델 사전 로드 시작...")
+    # 임베딩 모델 사전 로드. 첫 실행 때는 모델 다운로드로 몇 분이 걸릴 수 있으므로
+    # 기다리지 않고 백그라운드 스레드에서 진행한다 (그동안 로그인·관리 API는 바로 응답).
+    logger.info("임베딩 모델 사전 로드 시작 (백그라운드)...")
     loop = asyncio.get_running_loop()
 
     def _preload_embedding():
@@ -57,7 +58,7 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.exception("임베딩 모델 사전 로드 실패 - 첫 인덱싱 시 로드됩니다")
 
-    await loop.run_in_executor(None, _preload_embedding)
+    preload_future = loop.run_in_executor(None, _preload_embedding)
 
     # 에이전트 도구 등록
     from app.core.agent_tools import WebSearchTool, SummarizeDocumentTool, GenerateChartTool, SaveFileTool
@@ -71,6 +72,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    preload_future.cancel()
     logger.info("mAI-Brain 서비스 종료")
 
 
