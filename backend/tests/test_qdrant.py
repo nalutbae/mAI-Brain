@@ -3,10 +3,15 @@
 컬렉션 생성, 포인트 삽입, 삭제, 검색 기능을 테스트합니다.
 """
 
+import uuid
+
 import pytest
 
 from app.core.qdrant import QdrantManager, get_qdrant
 from qdrant_client import models
+
+# 실행 중인 Qdrant가 필요하다: uv run pytest -m integration
+pytestmark = pytest.mark.integration
 
 
 class TestQdrantManager:
@@ -16,6 +21,8 @@ class TestQdrantManager:
     def qdrant(self):
         """QdrantManager 인스턴스 fixture"""
         manager = QdrantManager()
+        # 실제 데이터 컬렉션을 건드리지 않도록 테스트 전용 이름 사용
+        manager.collection_name = f"mai_brain_test_{uuid.uuid4().hex[:8]}"
         # 기존 컬렉션이 있으면 삭제하여 테스트 격리
         if manager.collection_exists():
             manager.client.delete_collection(manager.collection_name)

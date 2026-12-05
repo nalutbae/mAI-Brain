@@ -380,7 +380,6 @@ class QdrantVectorDB(VectorDBProvider):
 
     def list_documents(self) -> list[dict[str, Any]]:
         """Qdrant에서 실제 문서 목록 조회."""
-        from collections import defaultdict  # noqa: PLC0415
 
         doc_chunks: dict[str, dict] = {}
         offset = None
@@ -756,6 +755,7 @@ class PGVectorDB(VectorDBProvider):
         if not points:
             return UpsertResult(inserted_count=0)
 
+        import psycopg2.extras  # noqa: PLC0415
         conn = self._get_sync_conn()
         try:
             cur = conn.cursor()

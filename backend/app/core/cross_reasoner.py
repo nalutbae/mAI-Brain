@@ -21,7 +21,7 @@ import logging
 import re
 from typing import Optional
 
-from app.config import ChatMode, ReasoningStrength, get_settings
+from app.config import ChatMode, ReasoningStrength
 from app.core.llm import LLMClient, get_llm_client
 from app.core.search import hybrid_search
 from app.models.chat import SearchHit
@@ -305,9 +305,9 @@ class CrossReasoner:
         if json_match:
             json_str = json_match.group(1)
         else:
-            # JSON 블록 없으면 전체에서 JSON 찾기
-            json_match = re.search(r'\{[^{}]*"sub_queries"[^{}]*\}', response, re.DOTALL)
-            json_str = json_match.group(0) if json_match else ""
+            # 코드 블록이 없으면 첫 '{'부터 마지막 '}'까지를 JSON으로 본다 (중첩 객체 포함)
+            start, end = response.find("{"), response.rfind("}")
+            json_str = response[start:end + 1] if "sub_queries" in response and 0 <= start < end else ""
 
         if not json_str:
             logger.warning("하위 질문 JSON 파싱 실패, 폴백 사용")
@@ -619,6 +619,10 @@ class CrossReasoner:
         - 일치하는 문서 수 (높을수록 신뢰)
         - 모순의 심각도 (높을수록 신뢰 하락)
         """
+        # 근거가 하나도 없으면 신뢰도 0
+        if not any(r.hits for r in sub_results):
+            return 0.0
+
         # 검색 충분성: 평균 히트 수 (최대 10개 기준)
         avg_hits = sum(len(r.hits) for r in sub_results) / max(len(sub_results), 1)
         search_factor = min(avg_hits / 10.0, 1.0)
@@ -635,7 +639,8 @@ class CrossReasoner:
         conflict_score = sum(
             severity_weights.get(c.severity, 0.5) for c in conflicts
         )
-        conflict_factor = conflict_score / max(len(conflicts), 1)
+        # 모순이 없으면 페널티 없음(1.0)
+        conflict_factor = conflict_score / len(conflicts) if conflicts else 1.0
 
         # 가중 평균: 검색 30%, 일치 40%, 모순 30%
         confidence = (

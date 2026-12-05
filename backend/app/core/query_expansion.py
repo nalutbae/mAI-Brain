@@ -14,11 +14,14 @@ import enum
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from app.core.embedding import EmbeddingResult, get_embedding_provider
 from app.core.llm import get_llm_client
 from app.models.chat import SearchHit
+
+if TYPE_CHECKING:
+    from app.core.search import SearchResult
 
 logger = logging.getLogger(__name__)
 
@@ -537,7 +540,7 @@ class QueryExpander:
         collection_name: Optional[str] = None,
     ) -> SearchResult:
         """HyDE 임베딩으로 벡터 DB 검색 (원본 쿼리 임베딩 대신 사용)."""
-        from app.config import ChatMode, get_settings
+        from app.config import ChatMode
         from app.core.search import SearchResult, _get_top_k
         from app.core.vectordb import get_vector_db
 

@@ -11,7 +11,6 @@
 HAS_CROSS_REASONER가 False인 환경에서는 파이프라인 테스트가 스킵됩니다.
 """
 
-import json
 
 import pytest
 
