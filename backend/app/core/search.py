@@ -133,7 +133,7 @@ def hybrid_search(
             지정 시 워크스페이스 컬렉션이 비어있으면 기본 컬렉션에서
             해당 문서만 필터링하여 검색합니다.
         query_expansion: 쿼리 확장 전략
-            "multi_query" | "hyde" | "korean_synonyms" | "auto" | None
+            "multi_query" | "hyde" | "synonyms" | "auto" | None
 
     Returns:
         SearchResult: 검색 결과 + 메타데이터

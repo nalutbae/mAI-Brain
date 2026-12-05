@@ -1,0 +1,7 @@
+{
+  "contract": ["agreement", "deal", "terms"],
+  "invoice": ["bill", "statement"],
+  "refund": ["reimbursement", "money back"],
+  "employee": ["staff", "worker"],
+  "revenue": ["sales", "income"]
+}

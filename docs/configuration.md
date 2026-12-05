@@ -69,6 +69,7 @@ LLM·임베딩 프로바이더는 관리자 화면(설정 → 프로바이더)�
 | `RERANKER_ENABLED` | `true` | torch가 설치되지 않은 slim 이미지에서는 자동으로 건너뜁니다. |
 | `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | |
 | `RERANKER_MIN_SCORE` | `0.0` | 이 점수 미만 결과 제외 |
+| `QUERY_SYNONYMS_FILE` | | 쿼리 확장(`synonyms` 전략) 동의어 사전. 비우면 내장 한국어 법률/비즈니스 사전, `none`이면 끄고, 경로를 주면 `{"용어": ["동의어", ...]}` 형식 JSON을 씁니다. 예시: `examples/synonyms/en-business.json` |
 
 ## OCR
 

@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- `RESPONSE_LANGUAGE`: 답변 언어 설정 (`auto` 또는 언어 코드)
+- `QUERY_SYNONYMS_FILE`: 쿼리 확장 동의어 사전 교체·끄기
+
+### Changed
+
+- 벡터 DB 접근을 `VectorDBProvider`로 통일 (워크스페이스·헬스체크 포함)
+- 문장 분할기를 언어 공통으로 변경 (일반·CJK 문장부호 + 한국어 종결어미)
+- 쿼리 확장 전략 `korean_synonyms`를 `synonyms`로 이름 변경 (기존 이름도 허용)
+
+### Removed
+
+- 사용하지 않던 `kiwipiepy` 의존성
+
 ## [0.2.0] - 첫 공개 준비
 
 ### Security

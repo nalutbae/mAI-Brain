@@ -62,7 +62,7 @@ class ChatRequest(BaseModel):
     )
     query_expansion: Optional[str] = Field(
         default=None,
-        description="쿼리 확장 전략: multi_query, hyde, korean_synonyms, auto, none",
+        description="쿼리 확장 전략: multi_query, hyde, synonyms(구 korean_synonyms), auto, none",
     )
     service_mode: bool = Field(
         default=False,

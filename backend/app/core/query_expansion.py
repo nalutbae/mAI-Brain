@@ -3,17 +3,23 @@
 3가지 전략으로 사용자 질문을 확장하여 검색 품질을 향상:
 1. Multi-Query Expansion: LLM이 3-5개 질문 변형을 생성 → 각각 검색 → 결과 병합(중복 제거)
 2. HyDE (Hypothetical Document Embedding): LLM이 가상 답변을 생성 → 답변 임베딩으로 검색
-3. Korean Synonym Expansion: 한국 법률/비즈니스 용어, 약어, 높임말 동의어 확장
+3. Synonym Expansion: 동의어 사전으로 질문 속 용어를 바꾼 변형 생성
+   - 기본 사전은 한국어 법률/비즈니스 용어 예시입니다.
+   - QUERY_SYNONYMS_FILE로 JSON 사전({"용어": ["동의어", ...]})을 지정하거나
+     "none"으로 꺼서 도메인과 언어에 맞게 바꿀 수 있습니다.
 
-auto 모드: 짧은 쿼리(<10자) 또는 한국 법률 용어 감지 시 적절한 전략 자동 선택.
+auto 모드: 사전 용어 감지 시 동의어 확장, 짧은 쿼리(<10자)는 HyDE, 그 외는 Multi-Query.
 """
 
 from __future__ import annotations
 
 import enum
+import json
 import logging
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 from app.core.embedding import EmbeddingResult, get_embedding_provider
@@ -34,9 +40,16 @@ class QueryExpansionStrategy(str, enum.Enum):
     """쿼리 확장 전략"""
     MULTI_QUERY = "multi_query"
     HYDE = "hyde"
-    KOREAN_SYNONYMS = "korean_synonyms"
+    SYNONYMS = "synonyms"
     AUTO = "auto"
     NONE = "none"  # 확장 없음
+
+    @classmethod
+    def _missing_(cls, value: object) -> "QueryExpansionStrategy | None":
+        # 0.2.0 이전 이름 호환
+        if value == "korean_synonyms":
+            return cls.SYNONYMS
+        return None
 
 
 @dataclass
@@ -58,10 +71,11 @@ class ExpansionResult:
 
 
 # =========================================================================== #
-# 한국어 동의어 사전 (법률/비즈니스 용어 50+ 매핑)
+# 기본 동의어 사전 (한국어 법률/비즈니스 용어 예시)
+# QUERY_SYNONYMS_FILE 설정으로 교체하거나 끌 수 있습니다.
 # =========================================================================== #
 
-KOREAN_SYNONYM_DICT: dict[str, list[str]] = {
+DEFAULT_SYNONYM_DICT: dict[str, list[str]] = {
     # ── 법률 용어 ──────────────────────────────────────────────────────
     "소유권": ["권리", "등기", "재산권", "소유"],
     "계약": ["합의", "약정", "협약", "계약서", "문서"],
@@ -131,20 +145,55 @@ KOREAN_SYNONYM_DICT: dict[str, list[str]] = {
     "과태료": ["벌금", "부과금", "과징금"],
 }
 
-# 역방향 인덱스: 동의어 → 원본 단어 (빠른 룩업용)
-_REVERSE_SYNONYM_INDEX: dict[str, list[str]] = {}
-for _term, _syns in KOREAN_SYNONYM_DICT.items():
-    _REVERSE_SYNONYM_INDEX.setdefault(_term, []).append(_term)
-    for _syn in _syns:
-        _REVERSE_SYNONYM_INDEX.setdefault(_syn, []).append(_term)
-        _REVERSE_SYNONYM_INDEX[_syn].extend(
-            s for s in _syns if s != _syn and s not in _REVERSE_SYNONYM_INDEX[_syn]
-        )
 
-# 한국 법률 용어 감지용 정규식 패턴
-_KOREAN_LEGAL_TERMS = re.compile(
-    r"(" + "|".join(re.escape(t) for t in KOREAN_SYNONYM_DICT.keys()) + r")"
-)
+
+@dataclass(frozen=True)
+class SynonymDictionary:
+    """동의어 사전과 용어 감지 정규식"""
+    terms: dict[str, list[str]]
+    pattern: Optional[re.Pattern[str]]
+
+
+def _load_synonym_file(path: str) -> dict[str, list[str]]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("동의어 사전은 {\"용어\": [\"동의어\", ...]} 형식의 JSON 객체여야 합니다")
+    return {
+        str(term): [str(s) for s in syns]
+        for term, syns in data.items()
+        if isinstance(syns, list)
+    }
+
+
+@lru_cache
+def get_synonym_dictionary() -> SynonymDictionary:
+    """설정(QUERY_SYNONYMS_FILE)에 따라 동의어 사전을 불러옵니다.
+
+    - 비어 있음: 내장 기본 사전(한국어 법률/비즈니스 용어)
+    - "none": 동의어 확장 끔
+    - 파일 경로: 해당 JSON 사전
+    """
+    from app.config import get_settings
+
+    source = get_settings().query_synonyms_file.strip()
+    if source.lower() == "none":
+        terms: dict[str, list[str]] = {}
+    elif source:
+        try:
+            terms = _load_synonym_file(source)
+            logger.info("동의어 사전 로드: %s (%d개 용어)", source, len(terms))
+        except Exception as exc:
+            logger.error("동의어 사전을 읽지 못했습니다(%s): %s — 동의어 확장을 끕니다", source, exc)
+            terms = {}
+    else:
+        terms = DEFAULT_SYNONYM_DICT
+
+    pattern = None
+    if terms:
+        # 긴 용어를 먼저 매칭
+        keys = sorted(terms, key=len, reverse=True)
+        pattern = re.compile("|".join(re.escape(t) for t in keys))
+    return SynonymDictionary(terms=terms, pattern=pattern)
 
 
 # =========================================================================== #
@@ -204,8 +253,8 @@ class QueryExpander:
             return self._expand_multi_query(query)
         elif strategy == QueryExpansionStrategy.HYDE:
             return self._expand_hyde(query)
-        elif strategy == QueryExpansionStrategy.KOREAN_SYNONYMS:
-            return self._expand_korean_synonyms(query)
+        elif strategy == QueryExpansionStrategy.SYNONYMS:
+            return self._expand_synonyms(query)
         else:
             return ExpansionResult(
                 original_query=query,
@@ -364,8 +413,8 @@ class QueryExpander:
             hyde_answer=hyde_answer,
         )
 
-    def _expand_korean_synonyms(self, query: str) -> ExpansionResult:
-        """Korean Synonym Expansion: 한국 법률/비즈니스 용어 동의어 확장.
+    def _expand_synonyms(self, query: str) -> ExpansionResult:
+        """Synonym Expansion: 동의어 사전 기반 질문 확장.
 
         사전 기반으로 질문 내 용어의 동의어를 대체한 확장 질문들을 생성합니다.
         원본 질문을 항상 첫 번째에 포함합니다.
@@ -374,16 +423,17 @@ class QueryExpander:
 
         # 질문에서 매칭되는 용어 찾기
         matched_terms: dict[str, list[str]] = {}
-        for term in KOREAN_SYNONYM_DICT:
+        synonym_dict = get_synonym_dictionary().terms
+        for term, synonyms in synonym_dict.items():
             if term in query:
-                matched_terms[term] = KOREAN_SYNONYM_DICT[term]
+                matched_terms[term] = synonyms
 
         if not matched_terms:
-            logger.info("한국어 동의어 확장: 매칭 용어 없음 — 원본 질문만 사용")
+            logger.info("동의어 확장: 매칭 용어 없음 — 원본 질문만 사용")
             return ExpansionResult(
                 original_query=query,
                 expanded_queries=expanded_queries,
-                strategy_used=QueryExpansionStrategy.KOREAN_SYNONYMS,
+                strategy_used=QueryExpansionStrategy.SYNONYMS,
             )
 
         # 각 매칭 용어를 동의어로 교체한 변형 생성
@@ -410,14 +460,14 @@ class QueryExpander:
                 expanded_queries.append(combined)
 
         logger.info(
-            "한국어 동의어 확장: '%s' → %d개 변형 (매칭 용어: %s)",
+            "동의어 확장: '%s' → %d개 변형 (매칭 용어: %s)",
             query[:30], len(expanded_queries), list(matched_terms.keys()),
         )
 
         return ExpansionResult(
             original_query=query,
             expanded_queries=expanded_queries,
-            strategy_used=QueryExpansionStrategy.KOREAN_SYNONYMS,
+            strategy_used=QueryExpansionStrategy.SYNONYMS,
         )
 
     # ── 자동 전략 감지 ────────────────────────────────────────────────────── #
@@ -427,13 +477,14 @@ class QueryExpander:
 
         규칙:
         - 짧은 쿼리 (<10자) → HyDE (문맥 보강)
-        - 한국 법률 용어 포함 → Korean Synonyms
+        - 동의어 사전 용어 포함 → Synonyms
         - 그 외 → Multi-Query (일반적인 질문 변형)
         - creative 모드용 질의는 NONE
         """
-        # 한국 법률/비즈니스 용어 감지
-        if _KOREAN_LEGAL_TERMS.search(query):
-            return QueryExpansionStrategy.KOREAN_SYNONYMS
+        # 동의어 사전 용어 감지
+        pattern = get_synonym_dictionary().pattern
+        if pattern is not None and pattern.search(query):
+            return QueryExpansionStrategy.SYNONYMS
 
         # 짧은 쿼리 → HyDE
         if len(query) < 10:

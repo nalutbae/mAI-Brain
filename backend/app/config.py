@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     top_k_column: int = 18
     top_k_reasoning: int = 15
 
+    # 쿼리 확장 동의어 사전: 비우면 내장 한국어 법률/비즈니스 사전, "none"이면 끔,
+    # 경로를 주면 {"용어": ["동의어", ...]} 형식의 JSON 파일 사용
+    query_synonyms_file: str = ""
+
     # 리랭커 설정
     reranker_enabled: bool = True
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
