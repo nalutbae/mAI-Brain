@@ -186,12 +186,46 @@ def _korean_ratio(text: str) -> float:
     return korean_chars / total_printable
 
 
-def _is_text_garbled(text: str, threshold: float = _QUALITY_THRESHOLD) -> bool:
-    """추출된 텍스트가 깨졌는지 판단 (한글 비율 < threshold)"""
-    ratio = _korean_ratio(text)
-    if ratio < threshold:
-        logger.info("텍스트 품질 낮음: 한글 비율 %.1f%% (임계 %d%%) — OCR 필요",
-                     ratio * 100, int(threshold * 100))
+# 이 글자 수 미만이면 텍스트 레이어가 없는 것으로 본다 (스캔 페이지)
+_MIN_TEXT_CHARS = 20
+# 읽을 수 없는 글자가 이 비율을 넘으면 깨진 것으로 본다
+_MAX_BAD_RATIO = 0.3
+
+
+def _is_bad_char(ch: str) -> bool:
+    """폰트 매핑이 깨진 PDF에서 흔히 나오는 글자인지.
+
+    - U+FFFD(대체 문자), 사용자 정의 영역, 미할당·제어 문자
+    - 한글 PDF가 깨질 때 나오는 Latin-1 보충 글자(예: "ÆÄÀÏ")
+    """
+    import unicodedata
+
+    if ch == "\ufffd":
+        return True
+    cat = unicodedata.category(ch)
+    if cat in ("Co", "Cn", "Cc", "Cs"):
+        return True
+    return 0x00C0 <= ord(ch) <= 0x00FF
+
+
+def _is_text_garbled(text: str, threshold: float = _MAX_BAD_RATIO) -> bool:
+    """추출된 텍스트가 비었거나 깨져서 OCR이 필요한지 판단 (언어 무관).
+
+    - 공백을 뺀 글자가 거의 없으면(스캔본) OCR 필요
+    - 깨진 글자 비율이 threshold를 넘거나, 문자·숫자 비율이 절반 미만이면 OCR 필요
+    """
+    chars = [ch for ch in text if not ch.isspace()]
+    if len(chars) < _MIN_TEXT_CHARS:
+        logger.info("텍스트 레이어 없음 (%d자) — OCR 필요", len(chars))
+        return True
+    bad = sum(1 for ch in chars if _is_bad_char(ch))
+    alnum = sum(1 for ch in chars if ch.isalnum())
+    bad_ratio = bad / len(chars)
+    if bad_ratio > threshold or alnum / len(chars) < 0.5:
+        logger.info(
+            "텍스트 품질 낮음: 깨진 글자 %.1f%%, 문자·숫자 %.1f%% — OCR 필요",
+            bad_ratio * 100, alnum / len(chars) * 100,
+        )
         return True
     return False
 
@@ -379,7 +413,7 @@ def ocr_document(file_path: str) -> OcrDocumentResult:
 
     파이프라인:
     1. PyMuPDF로 텍스트 추출 시도
-    2. 텍스트 품질 검사 (한글 비율 < 5% → OCR 필요)
+    2. 텍스트 품질 검사 (텍스트가 없거나 깨졌으면 OCR 필요)
     3. OCR 처리 (surya 우선, tesseract 폴백)
     4. 표 추출 (camelot → img2table 순서)
     5. 결과 병합

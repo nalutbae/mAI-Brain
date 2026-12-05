@@ -2,7 +2,7 @@
 
 OCR 파이프라인 (v3 — surya-ocr 통합):
   1. PyMuPDF로 텍스트 추출 시도
-  2. 한글 비율 검사 → 깨졌으면 OCR 활성화
+  2. 텍스트 품질 검사(비었거나 깨짐) → OCR 활성화
   3. surya-ocr (한국어+영어) 우선, tesseract 폴백
   4. 표 추출: camelot (텍스트 PDF) → img2table (스캔 PDF)
   5. 결과: 텍스트 + 표 마크다운 → 기존 청킹 파이프라인
@@ -65,9 +65,9 @@ def _korean_ratio(text: str) -> float:
     return korean_ratio(text)
 
 
-def _is_text_garbled(text: str, threshold: float = _QUALITY_THRESHOLD) -> bool:
-    """추출된 텍스트가 깨졌는지 판단 (한글 비율 기준)"""
-    return is_text_garbled(text, threshold)
+def _is_text_garbled(text: str) -> bool:
+    """추출된 텍스트가 비었거나 깨졌는지 판단 (app.core.ocr 위임, 언어 무관)"""
+    return is_text_garbled(text)
 
 
 def _normalize_ocr_korean(text: str) -> str:
@@ -98,7 +98,7 @@ def extract_text(file_path: str) -> ExtractResult:
 
     PDF의 경우:
     1. PyMuPDF로 텍스트 추출
-    2. 한글 비율 검사 → 깨졌으면 OCR fallback
+    2. 텍스트 품질 검사(비었거나 깨짐) → OCR fallback
 
     Args:
         file_path: 파일 경로
@@ -141,7 +141,7 @@ def _extract_pdf(file_path: str) -> ExtractResult:
 
     파이프라인:
     1. PyMuPDF 텍스트 추출 시도
-    2. 한글 비율 검사 → 깨졌으면 app.core.ocr 파이프라인 활성화
+    2. 텍스트 품질 검사(비었거나 깨짐) → app.core.ocr 파이프라인 활성화
     3. surya-ocr (한국어+영어) 우선, tesseract 폴백
     4. 표 추출: camelot → img2table
     """

@@ -171,6 +171,9 @@
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let eventType = "message";
+      let finished = false;
+      let streamError = "";
 
       while (true) {
         const { done, value } = await reader.read();
@@ -181,35 +184,46 @@
         buffer = lines.pop() || "";
 
         for (const line of lines) {
-          if (line.startsWith("data:")) {
-            try {
-              const payload = JSON.parse(line.slice(5).trim());
-              if (payload.content) {
-                fullAnswer += payload.content;
-                messages[aiIdx].content = fullAnswer;
-                renderMessages();
-                scrollToBottom();
-              }
-              if (payload.session_id) {
-                sessionId = payload.session_id;
-              }
-            } catch {}
+          if (line.startsWith("event:")) {
+            eventType = line.slice(6).trim();
+            continue;
+          }
+          if (!line.startsWith("data:")) {
+            if (line.trim() === "") eventType = "message";
+            continue;
+          }
+          let payload;
+          try {
+            payload = JSON.parse(line.slice(5).trim());
+          } catch {
+            continue;
+          }
+          if (eventType === "error") {
+            streamError = payload.error || "error";
+            finished = true;
+          } else if (eventType === "done") {
+            if (payload.session_id) sessionId = payload.session_id;
+            finished = true;
+          } else if (eventType === "token" && payload.content) {
+            fullAnswer += payload.content;
+            messages[aiIdx].content = fullAnswer;
+            renderMessages();
+            scrollToBottom();
           }
         }
+      }
+
+      if (streamError || !finished) {
+        throw new Error(streamError || "stream ended unexpectedly");
       }
 
       // 스트리밍 완료 후 객관식 표시
       showPostAnswerQuickReplies();
     } catch (e) {
       console.error("[MaibotSDK] 스트리밍 오류:", e);
-      // 폴백: 일반 API 호출
-      try {
-        const data = await fetchJSON("/api/chat");
-        // 이건 POST여야 함 — 폴백은 간단하게 에러 메시지로
-      } catch {
-        messages[aiIdx].content = "죄송합니다. 응답 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
-        renderMessages();
-      }
+      const notice = "죄송합니다. 응답 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+      messages[aiIdx].content = fullAnswer ? fullAnswer + "\n\n" + notice : notice;
+      renderMessages();
     } finally {
       isLoading = false;
     }
