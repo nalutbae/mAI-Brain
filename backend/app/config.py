@@ -132,6 +132,8 @@ class Settings(BaseSettings):
 
     # 앱 설정
     app_name: str = "mAI-Brain"
+    # 답변 언어: "auto"(질문과 같은 언어), "ko", "en", "ja" 등 언어 코드 또는 언어 이름
+    response_language: str = "ko"
     debug: bool = False
 
     # 서비스 챗봇 설정

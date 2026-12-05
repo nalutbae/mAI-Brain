@@ -447,16 +447,16 @@ class QueryExpander:
     @staticmethod
     def _build_multi_query_prompt(query: str) -> str:
         """Multi-Query 확장용 프롬프트."""
-        return f"""당신은 한국어 검색 쿼리 확장 전문가입니다.
+        return f"""당신은 검색 쿼리 확장 전문가입니다.
 사용자의 질문을 다양한 관점에서 재표현하여, 원하는 정보를 더 잘 찾을 수 있도록
 3개에서 5개의 변형된 질문을 생성하세요.
 
 규칙:
 1. 원본 질문의 의도를 유지하되, 다른 표현과 관련 용어를 사용하세요.
-2. 법률/비즈니스 문서에서 자주 사용되는 용어를 포함하세요.
+2. 해당 분야 문서에서 자주 사용되는 용어를 포함하세요.
 3. 각 변형은 한 줄로 작성하세요.
 4. 번호나 불릿 마크 없이 각 질문을 새 줄에 작성하세요.
-5. 한국어로만 작성하세요.
+5. 원본 질문과 같은 언어로 작성하세요.
 
 원본 질문: {query}
 
@@ -465,14 +465,14 @@ class QueryExpander:
     @staticmethod
     def _build_hyde_prompt(query: str) -> str:
         """HyDE (Hypothetical Document Embedding) 프롬프트."""
-        return f"""당신은 한국 법률 및 비즈니스 문서 전문가입니다.
+        return f"""당신은 질문 분야의 문서를 잘 아는 전문가입니다.
 다음 질문에 대해, 실제 문서에서 찾을 수 있을 법한 상세한 답변을 작성하세요.
 이 답변은 실제 정보가 아닌 검색을 위한 가상 문서입니다.
 
 규칙:
-1. 전문적인 법률/비즈니스 용어를 사용하세요.
+1. 해당 분야의 전문 용어를 사용하세요.
 2. 구체적이고 상세하게 작성하세요 (3-5문장).
-3. 한국어로만 작성하세요.
+3. 원본 질문과 같은 언어로 작성하세요.
 4. 실제 사실이 아닐 수 있지만, 문서에서 발견될 법한 형식과 내용을 갖추세요.
 
 질문: {query}
@@ -494,7 +494,7 @@ class QueryExpander:
         active = store.get_active_llm_provider()
 
         messages = [
-            {"role": "system", "content": "당신은 한국어 검색 쿼리 확장 전문가입니다. 간결하고 정확하게 답변하세요."},
+            {"role": "system", "content": "당신은 검색 쿼리 확장 전문가입니다. 간결하고 정확하게 답변하세요."},
             {"role": "user", "content": prompt},
         ]
 

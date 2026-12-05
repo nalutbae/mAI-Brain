@@ -102,8 +102,11 @@ LLM·임베딩 프로바이더는 관리자 화면(설정 → 프로바이더)�
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `APP_NAME` | `mAI-Brain` | UI와 API 문서에 표시되는 이름 |
+| `RESPONSE_LANGUAGE` | `ko` | 답변 언어. `auto`(질문과 같은 언어), 언어 코드(`ko`, `en`, `ja`, `zh`, `es`, `fr`, `de`, `vi`) 또는 언어 이름 |
 | `SERVICE_CHAT_SHOW_SOURCES` | `false` | 서비스 챗봇 답변에 출처 표시 |
 | `DEBUG` | `false` | |
+
+`RESPONSE_LANGUAGE`는 모든 답변(일반 채팅, 서비스 챗봇, 교차 추론, 에이전트)에 적용됩니다. 0.2.0 이전 버전에서 업그레이드했다면 `backend/data/prompts/system_prompts.json`이나 관리자 화면의 시스템 프롬프트에 "항상 한국어로 답변하라" 같은 문장이 남아 있을 수 있으니, 다른 언어로 바꿀 때는 함께 지워 주세요.
 
 서비스 챗봇의 문구, FAQ, 빠른 답변 버튼은 `backend/data/service_chat_config.json`에서 바꿉니다. 이 파일이 없으면 첫 실행 때 `service_chat_config.example.json`을 복사해 만듭니다.
 

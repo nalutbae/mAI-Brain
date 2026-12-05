@@ -51,6 +51,7 @@ services:
       - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-deepseek-chat}
       - HF_TOKEN=${HF_TOKEN:-}
       - APP_NAME=${APP_NAME:-mAI-Brain}
+      - RESPONSE_LANGUAGE=${RESPONSE_LANGUAGE:-ko}
       - UPLOAD_DIR=/data/uploads
       - JWT_SECRET=${JWT_SECRET:-}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}

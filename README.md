@@ -4,7 +4,7 @@
 
 **A domain-focused RAG chatbot framework.** Turn your documents into an AI assistant with an admin UI, then embed it on any website.
 
-> The default prompts and UI are currently in Korean. Making the response language and UI text configurable is on the roadmap ([OPEN_SOURCE_READINESS.md](OPEN_SOURCE_READINESS.md)).
+> Answers can be in any language: set `RESPONSE_LANGUAGE` (`en`, `ko`, `auto`, ...). The admin UI and built-in prompt templates are still in Korean; UI translation is on the roadmap.
 
 ## Features
 

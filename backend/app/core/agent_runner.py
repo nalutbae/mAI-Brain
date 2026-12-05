@@ -32,18 +32,21 @@ AGENT_SYSTEM_PROMPT = """\
 1. 사용자 요청을 분석하여 가장 적합한 도구를 선택합니다.
 2. 도구 호출은 반드시 아래 JSON 형식으로 응답하세요.
 3. 여러 도구를 순차적으로 사용해야 할 경우, 이전 도구 결과를 참고하여 다음 도구를 호출합니다.
-4. 도구 호출이 완료되면, 결과를 한국어로 요약하여 최종 응답을 작성합니다.
+4. 도구 호출이 완료되면, 결과를 요약하여 최종 응답을 작성합니다.
 
 도구 호출 형식:
 ```tool_call
 {{"tool": "도구이름", "parameters": {{"파라미터1": "값1", "파라미터2": "값2"}}}}
 ```
 
-도구 호출이 아닌 일반 응답은 그대로 한국어로 작성합니다.
+도구 호출이 아닌 일반 응답은 그대로 작성합니다.
+
+{language_rule}
 """
 
 FINAL_RESPONSE_PROMPT = """\
-다음 도구 실행 결과를 바탕으로 사용자에게 한국어로 답변하세요.
+다음 도구 실행 결과를 바탕으로 사용자에게 답변하세요.
+{language_rule}
 결과에서 중요한 정보를 추출하여 명확하게 설명하고, 필요시 출처를 표기하세요.
 
 도구 실행 결과:
@@ -94,7 +97,11 @@ async def run_agent(
         for spec in tool_specs
     )
 
-    system_prompt = AGENT_SYSTEM_PROMPT.format(tool_descriptions=tool_descriptions)
+    from app.core.language import language_rule
+
+    system_prompt = AGENT_SYSTEM_PROMPT.format(
+        tool_descriptions=tool_descriptions, language_rule=language_rule()
+    )
 
     # 대화 메시지 구성
     messages = [
@@ -213,7 +220,10 @@ async def run_agent(
         })
 
     # 최대 호출 횟수 도달 → 마지막 결과로 종합 응답 생성
+    from app.core.language import language_rule
+
     final_prompt = FINAL_RESPONSE_PROMPT.format(
+        language_rule=language_rule(),
         tool_results=json.dumps(
             [s.model_dump() for s in steps],
             ensure_ascii=False,

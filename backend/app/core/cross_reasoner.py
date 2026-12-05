@@ -151,7 +151,7 @@ SYNTHESIS_PROMPT = """\
 원본 질문에 대한 최종 답변을 제시하세요.
 
 규칙:
-- 반드시 한국어로 답변하라.
+- 답변 언어 규칙을 따르라: {language_rule}
 - 원문 용어를 그대로 인용하라.
 - 각 주장에 출처를 명시하라: [파일명, p.페이지]
 - 추론의 강도를 표시하라: [강한 추론], [중간 추론], [약한 추론]
@@ -576,7 +576,10 @@ class CrossReasoner:
                 ))
 
         # 종합 분석 프롬프트 구성
+        from app.core.language import language_rule
+
         synthesis_prompt = SYNTHESIS_PROMPT.format(
+            language_rule=language_rule(),
             query=query,
             summaries=summaries_text,
             conflicts=conflicts_text,
