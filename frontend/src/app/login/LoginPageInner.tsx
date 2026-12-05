@@ -8,7 +8,12 @@ export default function LoginPageInner() {
   const { login, register } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get("redirect") || "/";
+  // 같은 사이트 안의 경로만 허용 (//evil.com, https://... 같은 외부 이동 차단)
+  const rawRedirect = searchParams.get("redirect") || "/";
+  const redirectPath =
+    rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") && !rawRedirect.startsWith("/\\")
+      ? rawRedirect
+      : "/";
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");

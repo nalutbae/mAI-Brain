@@ -2,9 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
+import { answerRehypePlugins } from "../lib/markdown";
 import remarkGfm from "remark-gfm";
-import rehypeRaw from "rehype-raw";
-import rehypeHighlight from "rehype-highlight";
 import MessageBubble from "./MessageBubble";
 import ModeSelector from "./ModeSelector";
 import VoiceInput from "./VoiceInput";
@@ -14,6 +13,7 @@ import SourceDisplay from "./SourceDisplay";
 import AgentToolSelector from "./AgentToolSelector";
 import type { AgentToolInfo } from "../lib/api";
 import AgentResult from "./AgentResult";
+import { useAuth } from "../lib/auth";
 import { chatApi, chatStreamApi, getSession, submitFeedback, listAgentTools, getPinnedDocuments, unpinDocument as unpinDocumentApi, pinDocument as pinDocumentApi, getDocuments } from "../lib/api";
 import type { FeedbackType as ApiFeedbackType, FeedbackTag as ApiFeedbackTag, FeedbackCreate, PinnedDocument, Document } from "../lib/api";
 import type { AgentStep } from "../lib/api";
@@ -45,6 +45,7 @@ const FEEDBACK_TAGS: { value: ApiFeedbackTag; label: string }[] = [
 const AGENT_TRIGGER = "@agent";
 
 export default function ChatInterface({ sessionId, workspaceId, onSessionStart }: ChatInterfaceProps) {
+  const { isAdmin } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<ChatMode>("fact");
@@ -73,14 +74,35 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
   const [pinLoading, setPinLoading] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  // 사용자에게 보여 줄 오류·안내 (콘솔에만 남기지 않는다)
+  const [notice, setNotice] = useState<string | null>(null);
+  // 인덱싱된 문서가 하나도 없는지 (null: 확인 전)
+  const [hasNoDocuments, setHasNoDocuments] = useState<boolean | null>(null);
 
-  // 세션이 변경될 때 메시지 로드
+  const showError = (message: string, error: unknown) => {
+    console.error(message, error);
+    const detail = error instanceof Error ? error.message : "";
+    setNotice(detail ? `${message}: ${detail}` : message);
+  };
+
+  // 세션이 바뀌면 메시지를 다시 불러오고, 세션이 없어지면(삭제·새 대화) 화면을 비운다
   useEffect(() => {
     if (sessionId) {
       loadSessionMessages(sessionId);
       loadPinnedDocs(sessionId);
+    } else {
+      setMessages([]);
+      setPinnedDocs([]);
     }
+    setNotice(null);
   }, [sessionId]);
+
+  // 문서가 없으면 빈 화면에서 업로드 안내
+  useEffect(() => {
+    getDocuments()
+      .then((docs) => setHasNoDocuments(docs.length === 0))
+      .catch(() => setHasNoDocuments(null));
+  }, []);
 
   // 고정 문서 로드
   const loadPinnedDocs = async (id: string) => {
@@ -101,7 +123,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
       await loadPinnedDocs(sessionId);
       setShowPinModal(false);
     } catch (error) {
-      console.error("Failed to pin document:", error);
+      showError("문서를 고정하지 못했습니다", error);
     } finally {
       setPinLoading(false);
     }
@@ -114,7 +136,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
       await unpinDocumentApi(sessionId, documentId);
       setPinnedDocs((prev) => prev.filter((d) => d.document_id !== documentId));
     } catch (error) {
-      console.error("Failed to unpin document:", error);
+      showError("문서 고정을 해제하지 못했습니다", error);
     }
   };
 
@@ -125,7 +147,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
       setAvailableDocs(docs);
       setShowPinModal(true);
     } catch (error) {
-      console.error("Failed to load documents:", error);
+      showError("문서 목록을 불러오지 못했습니다", error);
     }
   };
 
@@ -156,7 +178,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
       setSelectedTools(data.map((t) => t.name));
       setShowAgentTools(true);
     } catch (error) {
-      console.error("Failed to load agent tools:", error);
+      showError("에이전트 도구를 불러오지 못했습니다", error);
     }
   };
 
@@ -170,7 +192,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
       }));
       setMessages(loadedMessages);
     } catch (error) {
-      console.error("Failed to load session:", error);
+      showError("대화를 불러오지 못했습니다", error);
     }
   };
 
@@ -400,7 +422,9 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
     }
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // 한글 등 IME 조합 중의 Enter는 글자 확정용이므로 전송하지 않는다
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -578,7 +602,22 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
         {messages.length === 0 ? (
           <div className="flex items-center justify-center h-full text-gray-400">
             <div className="text-center space-y-2">
-              <p>질문을 입력해주세요</p>
+              {hasNoDocuments ? (
+                <>
+                  <p className="text-gray-600 dark:text-gray-300 font-medium">아직 올린 문서가 없습니다</p>
+                  <p className="text-sm">
+                    문서를 올리면 그 내용을 근거로 답합니다.{" "}
+                    {isAdmin ? (
+                      <a href="/admin" className="text-blue-600 hover:underline">문서 올리러 가기</a>
+                    ) : (
+                      "관리자에게 문서 업로드를 요청하세요."
+                    )}
+                  </p>
+                  <p className="text-xs">창작 모드는 문서 없이도 쓸 수 있습니다.</p>
+                </>
+              ) : (
+                <p>질문을 입력해주세요</p>
+              )}
               <p className="text-xs text-gray-300 dark:text-gray-600">
                 Tip: <code className="bg-gray-100 dark:bg-gray-800 px-1 rounded">@agent</code>를 입력하면 에이전트 모드가 활성화됩니다
               </p>
@@ -617,6 +656,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
                         onClick={() => handleFeedback(index, "thumbs_up", message.content)}
                         className="text-sm px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 hover:text-green-600 transition-colors"
                         title="도움이 되었어요"
+                        aria-label="도움이 되었어요"
                       >
                         👍
                       </button>
@@ -624,6 +664,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
                         onClick={() => handleFeedback(index, "thumbs_down", message.content)}
                         className="text-sm px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 hover:text-red-600 transition-colors"
                         title="개선이 필요해요"
+                        aria-label="개선이 필요해요"
                       >
                         👎
                       </button>
@@ -707,6 +748,12 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
             isLoading={isLoading}
           />
         )}
+        {notice && (
+          <div role="alert" className="mx-4 mt-3 flex items-start justify-between gap-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} aria-label="알림 닫기" className="shrink-0 hover:opacity-70">✕</button>
+          </div>
+        )}
         <div className="p-4 flex gap-2 items-end">
           {/* 문서 고정 버튼 */}
           {sessionId && (
@@ -715,6 +762,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
               disabled={isLoading || isStreaming}
               className="px-2 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               title="문서 고정 — 이 대화에 항상 포함할 문서 선택"
+              aria-label="문서 고정"
             >
               📌
             </button>
@@ -729,7 +777,8 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onKeyDown={handleKeyDown}
+              aria-label="질문 입력"
               placeholder={
                 interimTranscript
                   ? `🎤 ${interimTranscript}`
@@ -860,7 +909,7 @@ export default function ChatInterface({ sessionId, workspaceId, onSessionStart }
                     <div className="markdown-body mt-1 text-xs">
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
-                        rehypePlugins={[rehypeRaw, rehypeHighlight]}
+                        rehypePlugins={answerRehypePlugins}
                       >
                         {crossAnalysis.synthesis}
                       </ReactMarkdown>

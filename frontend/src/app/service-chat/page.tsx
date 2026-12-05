@@ -2,9 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
+import { answerRehypePlugins } from "../../lib/markdown";
 import remarkGfm from "remark-gfm";
-import rehypeRaw from "rehype-raw";
-import rehypeHighlight from "rehype-highlight";
 import {
   chatStreamApi,
   chatApi,
@@ -459,7 +458,7 @@ export default function ServiceChatPage() {
                         <div className="markdown-body text-sm leading-relaxed text-gray-800 dark:text-gray-200">
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
-                            rehypePlugins={[rehypeRaw, rehypeHighlight]}
+                            rehypePlugins={answerRehypePlugins}
                           >
                             {message.content}
                           </ReactMarkdown>

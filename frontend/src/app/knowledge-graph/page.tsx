@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "../../lib/api";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchKGGraph,
@@ -81,6 +83,7 @@ export default function KnowledgeGraphPage() {
   const [nodeDetail, setNodeDetail] = useState<Record<string, unknown> | null>(null);
 
   // 시뮬레이션 상태
+  const selectedIdRef = useRef<string | null>(null);
   const nodesRef = useRef<SimNode[]>([]);
   const edgesRef = useRef<SimEdge[]>([]);
   const animRef = useRef<number>(0);
@@ -373,12 +376,19 @@ export default function KnowledgeGraphPage() {
 
       if (clicked) {
         setSelectedNode(clicked);
-        // 엔티티 상세 조회
-        fetch(`${process.env.NEXT_PUBLIC_API_URL ?? ""}/api/kg/entity/${clicked.id}`, { credentials: "include" })
-          .then((r) => r.json())
-          .then(setNodeDetail)
-          .catch(() => setNodeDetail(null));
+        setNodeDetail(null);
+        selectedIdRef.current = clicked.id;
+        // 엔티티 상세 조회 (오류 응답은 버리고, 그 사이 다른 노드를 눌렀으면 늦게 온 응답은 무시)
+        apiFetch(`${process.env.NEXT_PUBLIC_API_URL ?? ""}/api/kg/entity/${encodeURIComponent(clicked.id)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((detail) => {
+            if (selectedIdRef.current === clicked.id) setNodeDetail(detail);
+          })
+          .catch(() => {
+            if (selectedIdRef.current === clicked.id) setNodeDetail(null);
+          });
       } else {
+        selectedIdRef.current = null;
         setSelectedNode(null);
         setNodeDetail(null);
       }

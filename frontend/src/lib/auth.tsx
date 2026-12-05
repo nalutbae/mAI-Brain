@@ -57,6 +57,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [refresh]);
 
+  // API가 401을 받으면(세션 만료) 로그아웃 상태로 바꾼다 → RouteGuard가 로그인 화면으로 보냄
+  useEffect(() => {
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener("mai:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("mai:unauthorized", onUnauthorized);
+  }, []);
+
   const login = async (username: string, password: string): Promise<AuthUser> => {
     let res: Response;
     try {

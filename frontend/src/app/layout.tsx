@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import NavBar from "../components/NavBar";
 import { Providers } from "./providers";
+import { RouteGuard } from "../components/RouteGuard";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -33,7 +34,9 @@ export default function RootLayout({
       <body className="h-full flex flex-col">
         <Providers>
           <NavBar />
-          <main className="flex-1 flex flex-col min-h-0 overflow-y-auto">{children}</main>
+          <main className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+            <RouteGuard>{children}</RouteGuard>
+          </main>
         </Providers>
       </body>
     </html>

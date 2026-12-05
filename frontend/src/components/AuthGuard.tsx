@@ -20,6 +20,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
         <div className="text-center">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">로그인이 필요합니다</h1>
           <p className="text-gray-500 dark:text-gray-400">이 페이지에 접근하려면 로그인하세요.</p>
+          <a href="/login" className="inline-block mt-4 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">로그인</a>
         </div>
       </div>
     );
@@ -57,6 +58,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         <div className="text-center">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">로그인이 필요합니다</h1>
           <p className="text-gray-500 dark:text-gray-400">이 페이지에 접근하려면 로그인하세요.</p>
+          <a href="/login" className="inline-block mt-4 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">로그인</a>
         </div>
       </div>
     );

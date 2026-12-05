@@ -2,9 +2,8 @@
 
 import { useState, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
+import { answerRehypePlugins, escapeAttr } from "../lib/markdown";
 import remarkGfm from "remark-gfm";
-import rehypeHighlight from "rehype-highlight";
-import rehypeRaw from "rehype-raw";
 import { submitFeedback, type FeedbackType, type FeedbackTag } from "../lib/api";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -45,7 +44,7 @@ function preprocessCitations(
     const idx = parseInt(num, 10);
     const c = citations.find((c) => c.index === idx);
     const title = c ? `${c.source}${c.page ? `, p.${c.page}` : ""}` : `인용 ${idx}`;
-    return `<sup class="cite-badge" data-cite="${idx}" title="${title}">${idx}</sup>`;
+    return `<sup class="cite-badge" data-cite="${idx}" title="${escapeAttr(title)}">${idx}</sup>`;
   });
 }
 
@@ -114,16 +113,13 @@ export default function MessageBubble({ message, sessionId, messageIndex, isStre
     [message.content, message.citations],
   );
 
-  // 렌더링 후 인용 뱃지 클릭 이벤트 연결
-  const handleMarkdownRef = (el: HTMLElement | null) => {
-    if (!el) return;
-    el.querySelectorAll(".cite-badge").forEach((badge) => {
-      const idx = parseInt((badge as HTMLElement).dataset.cite || "0", 10);
-      badge.addEventListener("click", (e) => {
-        e.stopPropagation();
-        handleCitationClick(idx);
-      });
-    });
+  // 인용 뱃지 클릭: 본문 컨테이너 하나에서 위임 처리
+  // (렌더마다 뱃지에 리스너를 붙이면 스트리밍 중 토큰마다 리스너가 쌓인다)
+  const handleBodyClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const badge = (e.target as HTMLElement).closest<HTMLElement>(".cite-badge");
+    if (!badge) return;
+    e.stopPropagation();
+    handleCitationClick(parseInt(badge.dataset.cite || "0", 10));
   };
 
   // 활성 인용 정보
@@ -189,13 +185,13 @@ export default function MessageBubble({ message, sessionId, messageIndex, isStre
         }`}
       >
         {/* ── 메시지 본문 (마크다운 + 인용 뱃지) ── */}
-        <div ref={handleMarkdownRef} className="markdown-body text-sm leading-relaxed">
+        <div onClick={handleBodyClick} className="markdown-body text-sm leading-relaxed">
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeRaw, rehypeHighlight]}
+              rehypePlugins={answerRehypePlugins}
             >
               {processedContent || (isStreaming ? "" : "")}
             </ReactMarkdown>

@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { answerRehypePlugins } from "../../lib/markdown";
 import remarkGfm from "remark-gfm";
-import rehypeRaw from "rehype-raw";
-import rehypeHighlight from "rehype-highlight";
 import type {
   ConflictType,
   DocumentConflict,
@@ -318,7 +317,7 @@ export default function CrossReasoningPage() {
               <div className="markdown-body text-sm leading-relaxed">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[rehypeRaw, rehypeHighlight]}
+                  rehypePlugins={answerRehypePlugins}
                 >
                   {answer}
                 </ReactMarkdown>

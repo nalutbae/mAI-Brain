@@ -8,11 +8,34 @@
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "";
 
+/** 세션이 만료되어 401을 받으면 앱 전체에 알린다 (AuthProvider가 받아 로그인 화면으로 보냄). */
+export const UNAUTHORIZED_EVENT = "mai:unauthorized";
+
+/** 모든 API 요청의 공통 fetch: 쿠키 포함, 401이면 UNAUTHORIZED_EVENT 발생. */
+export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, { credentials: "include", ...init });
+  if (response.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  return response;
+}
+
+/** 오류 응답의 detail 메시지를 꺼낸다 (FastAPI 형식). */
+async function errorMessage(response: Response): Promise<string> {
+  try {
+    const body = await response.clone().json();
+    if (typeof body?.detail === "string") return body.detail;
+  } catch {
+    // JSON이 아니면 상태 코드로
+  }
+  return `API 오류: ${response.status} ${response.statusText}`;
+}
+
 export async function fetchAPI<T>(
   path: string,
   options?: RequestInit
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
@@ -22,7 +45,7 @@ export async function fetchAPI<T>(
   });
 
   if (!response.ok) {
-    throw new Error(`API error: ${response.status} ${response.statusText}`);
+    throw new Error(await errorMessage(response));
   }
 
   return response.json();
@@ -106,7 +129,7 @@ export async function chatStreamApi(
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await apiFetch(url, {
       method: "POST",
       credentials: "include",
       headers: {
@@ -121,7 +144,7 @@ export async function chatStreamApi(
   }
 
   if (!response.ok) {
-    callbacks.onError(`API 오류: ${response.status} ${response.statusText}`);
+    callbacks.onError(await errorMessage(response));
     return;
   }
 
@@ -133,6 +156,8 @@ export async function chatStreamApi(
 
   const decoder = new TextDecoder();
   let buffer = "";
+  // done·error 이벤트 없이 연결이 끝나면(프록시 타임아웃 등) 오류로 알린다
+  let finished = false;
 
   try {
     while (true) {
@@ -187,9 +212,11 @@ export async function chatStreamApi(
               }
               break;
             case "done":
+              finished = true;
               callbacks.onDone(data.session_id || request.session_id || "");
               break;
             case "error":
+              finished = true;
               callbacks.onError(data.error || "알 수 없는 오류가 발생했습니다.");
               break;
           }
@@ -197,6 +224,9 @@ export async function chatStreamApi(
           // JSON 파싱 실패 — 무시
         }
       }
+    }
+    if (!finished) {
+      callbacks.onError("응답이 중간에 끊겼습니다. 다시 시도해 주세요.");
     }
   } catch (err) {
     callbacks.onError(err instanceof Error ? err.message : "스트리밍 중 오류가 발생했습니다.");
@@ -219,7 +249,7 @@ export async function uploadDocument(file: File): Promise<Document> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/api/documents/upload`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/documents/upload`, {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -250,7 +280,7 @@ export async function uploadMultipleDocuments(files: File[]): Promise<Document[]
     formData.append("files", file);
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/documents/upload-multiple`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/documents/upload-multiple`, {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -264,7 +294,7 @@ export async function uploadMultipleDocuments(files: File[]): Promise<Document[]
 }
 
 export async function getDocuments(): Promise<Document[]> {
-  const response = await fetch(`${API_BASE_URL}/api/documents`, { credentials: "include" });
+  const response = await apiFetch(`${API_BASE_URL}/api/documents`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
   }
@@ -273,7 +303,7 @@ export async function getDocuments(): Promise<Document[]> {
 }
 
 export async function deleteDocument(id: string): Promise<{ message: string; document_id: string }> {
-  const response = await fetch(`${API_BASE_URL}/api/documents/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/documents/${id}`, {
     method: "DELETE",
     credentials: "include",
   });
@@ -339,7 +369,7 @@ export async function uploadDocumentAsync(file: File): Promise<UploadAsyncResult
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/api/documents/upload-async`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/documents/upload-async`, {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -361,7 +391,7 @@ export async function uploadMultipleDocumentsAsync(files: File[]): Promise<Uploa
     formData.append("files", file);
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/documents/upload-multiple-async`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/documents/upload-multiple-async`, {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -410,7 +440,7 @@ export async function streamTaskProgress(
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await apiFetch(url, {
       method: "GET",
       credentials: "include",
       headers: {
@@ -508,7 +538,7 @@ export interface Session {
 }
 
 export async function getSessions(): Promise<Session[]> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions`, { credentials: "include" });
+  const response = await apiFetch(`${API_BASE_URL}/api/sessions`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
   }
@@ -521,7 +551,7 @@ export async function getSessions(): Promise<Session[]> {
 }
 
 export async function createSession(title: string): Promise<Session> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/sessions`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -536,7 +566,7 @@ export async function createSession(title: string): Promise<Session> {
 }
 
 export async function getSession(id: string): Promise<{ session: Session; messages: ChatMessage[] }> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions/${id}`, { credentials: "include" });
+  const response = await apiFetch(`${API_BASE_URL}/api/sessions/${id}`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
   }
@@ -548,7 +578,7 @@ export async function getSession(id: string): Promise<{ session: Session; messag
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/sessions/${id}`, {
     method: "DELETE",
     credentials: "include",
   });
@@ -699,7 +729,7 @@ export async function updateQAPair(
 }
 
 export async function exportEvaluationResults(format: string = "json"): Promise<Blob> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/evaluation/results/export?format=${format}`,
     { credentials: "include", headers: { "Content-Type": "application/json" } },
   );
@@ -1200,7 +1230,7 @@ export function exportAllSessionsUrl(format: ExportFormat = "markdown"): string 
  */
 export async function downloadSessionExport(sessionId: string, format: ExportFormat): Promise<void> {
   const url = exportSessionUrl(sessionId, format);
-  const response = await fetch(url, { credentials: "include" });
+  const response = await apiFetch(url, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`Export failed: ${response.status} ${response.statusText}`);
   }
@@ -1226,7 +1256,7 @@ export async function downloadSessionExport(sessionId: string, format: ExportFor
  */
 export async function downloadAllSessionsExport(format: ExportFormat): Promise<void> {
   const url = exportAllSessionsUrl(format);
-  const response = await fetch(url, { credentials: "include" });
+  const response = await apiFetch(url, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`Export failed: ${response.status} ${response.statusText}`);
   }
@@ -1348,7 +1378,7 @@ export async function textToSpeech(
   text: string,
   options?: { voiceId?: string; speed?: number }
 ): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}/api/voice/tts`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/voice/tts`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -1585,7 +1615,7 @@ export async function v1ChatApi(
   baseUrl: string = "",
 ): Promise<V1ChatResponse> {
   const url = `${baseUrl || ""}/api/v1/chat`;
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1608,7 +1638,7 @@ export async function v1ListModes(
   baseUrl: string = "",
 ): Promise<{ modes: Array<{ key: string; label: string }> }> {
   const url = `${baseUrl || ""}/api/v1/modes`;
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     headers: { "X-API-Key": apiKey },
   });
 
