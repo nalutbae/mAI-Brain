@@ -11,8 +11,11 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 // 관리자 전용 경로
 const ADMIN_PATHS = ["/admin", "/admin/api-keys", "/admin/chunking", "/admin/prompts", "/admin/users", "/admin/workspaces", "/admin/settings", "/admin/sdk-demo"];
 
-// 로그인 필요 경로 (모든 페이지)
-// 로그인 없이 접근 가능: /login, /api/v1 (외부 API)
+// 브랜드 컬러
+const BRAND = {
+  warmNavy: "#2C3E6B",
+  accentGold: "#C9A84C",
+};
 
 export default function NavBar() {
   const pathname = usePathname();
@@ -48,35 +51,49 @@ export default function NavBar() {
         >
           로그인
         </Link>
-        <ThemeToggle />
       </nav>
     );
   }
 
   // 로그인한 사용자: role에 따라 메뉴 필터링
-  const allLinks = [
-    { href: "/", label: "💬 채팅", active: pathname === "/" && !pathname.startsWith("/service-chat"), adminOnly: false },
-    { href: "/service-chat", label: "🤖 서비스 챗봇", active: pathname === "/service-chat", adminOnly: false },
-    { href: "/admin/workspaces", label: "📁 워크스페이스", active: pathname === "/admin/workspaces", adminOnly: true },
-    { href: "/cross-reasoning", label: "🔀 교차추론", active: pathname === "/cross-reasoning", adminOnly: false },
-    { href: "/knowledge-graph", label: "🕸️ 지식그래프", active: pathname === "/knowledge-graph", adminOnly: false },
-    { href: "/admin", label: "📚 문서 관리", active: pathname === "/admin", adminOnly: true },
-    { href: "/admin/chunking", label: "⚙️ 청킹", active: pathname === "/admin/chunking", adminOnly: true },
-    { href: "/admin/prompts", label: "📝 프롬프트", active: pathname === "/admin/prompts", adminOnly: true },
-    { href: "/admin/api-keys", label: "🔑 API 키", active: pathname === "/admin/api-keys", adminOnly: true },
-    { href: "/admin/users", label: "👥 사용자", active: pathname === "/admin/users", adminOnly: true },
-    { href: "/evaluation", label: "📊 평가", active: pathname === "/evaluation", adminOnly: true },
-    { href: "/feedback", label: "🔄 피드백", active: pathname === "/feedback", adminOnly: false },
-    { href: "/admin/settings", label: "⚙️ 설정", active: pathname === "/admin/settings", adminOnly: true },
-    { href: "/admin/sdk-demo", label: "🧩 SDK 데모", active: pathname === "/admin/sdk-demo", adminOnly: true },
-    { href: `${API_BASE_URL}/scalar`, label: "📖 API 문서", active: false, adminOnly: true, external: true },
+  // 3그룹 구조: user / admin / advanced
+  type NavLink = { href: string; label: string; active: boolean; external?: boolean };
+
+  const userLinks: NavLink[] = [
+    { href: "/", label: "💬 채팅", active: pathname === "/" && !pathname.startsWith("/service-chat") },
+    { href: "/service-chat", label: "🤖 서비스 챗봇", active: pathname === "/service-chat" },
   ];
 
-  const links = allLinks.filter((link) => !link.adminOnly || isAdmin);
+  const adminLinks: NavLink[] = [
+    { href: "/admin", label: "🪷 법문·설교 올리기", active: pathname === "/admin" },
+    { href: "/admin/workspaces", label: "📁 워크스페이스", active: pathname === "/admin/workspaces" },
+    { href: "/admin/chunking", label: "⚙️ 청킹", active: pathname === "/admin/chunking" },
+    { href: "/admin/prompts", label: "📝 프롬프트", active: pathname === "/admin/prompts" },
+    { href: "/admin/users", label: "👥 사용자", active: pathname === "/admin/users" },
+    { href: "/admin/settings", label: "⚙️ 설정", active: pathname === "/admin/settings" },
+  ];
+
+  const advancedLinks: NavLink[] = [
+    { href: "/cross-reasoning", label: "🔀 교차추론", active: pathname === "/cross-reasoning" },
+    { href: "/knowledge-graph", label: "🕸️ 지식그래프", active: pathname === "/knowledge-graph" },
+    { href: "/admin/api-keys", label: "🔑 API 키", active: pathname === "/admin/api-keys" },
+    { href: "/evaluation", label: "📊 평가", active: pathname === "/evaluation" },
+    { href: "/admin/sdk-demo", label: "🧩 SDK 데모", active: pathname === "/admin/sdk-demo" },
+    { href: `${API_BASE_URL}/scalar`, label: "📖 API 문서", active: false, external: true },
+  ];
+
+  const feedbackLink: NavLink = { href: "/feedback", label: "🔄 피드백", active: pathname === "/feedback" };
+
+  const links: NavLink[] = [
+    ...userLinks,
+    ...(isAdmin ? adminLinks : []),
+    ...(isAdmin ? advancedLinks : []),
+    feedbackLink,
+  ];
 
   return (
-    <nav className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-6 py-0 flex items-center gap-4 shrink-0">
-      <Link href="/" className="text-lg font-bold text-gray-900 dark:text-white py-3 mr-2">
+    <nav className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-6 py-0 flex items-center gap-4 shrink-0 overflow-x-auto">
+      <Link href="/" className="text-lg font-bold py-3 mr-2 whitespace-nowrap" style={{ color: BRAND.warmNavy }}>
         mAI-Brain
       </Link>
       {links.map((link) =>
@@ -86,7 +103,7 @@ export default function NavBar() {
             href={link.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="py-3 border-b-2 text-sm font-medium transition-colors border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            className="py-3 border-b-2 text-sm font-medium transition-colors border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 whitespace-nowrap"
           >
             {link.label}
           </a>
@@ -94,11 +111,12 @@ export default function NavBar() {
           <Link
             key={link.href}
             href={link.href}
-            className={`py-3 border-b-2 text-sm font-medium transition-colors ${
+            className={`py-3 border-b-2 text-sm font-medium transition-colors whitespace-nowrap ${
               link.active
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+                ? "border-b-2 font-semibold"
                 : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
             }`}
+            style={link.active ? { borderColor: BRAND.accentGold, color: BRAND.warmNavy } : undefined}
           >
             {link.label}
           </Link>
@@ -109,7 +127,7 @@ export default function NavBar() {
       <div className="flex items-center gap-3">
         <span className="text-sm text-gray-600 dark:text-gray-400">
           {user.display_name || user.username}
-          {isAdmin && <span className="ml-1 text-xs text-purple-600 dark:text-purple-400">관리자</span>}
+          {isAdmin && <span className="ml-1 text-xs" style={{ color: BRAND.accentGold }}>관리자</span>}
         </span>
         <button
           onClick={logout}
