@@ -1,14 +1,17 @@
 # mAI-Brain — 도메인 특화 RAG 챗봇 프레임워크
 #
 # 사용법:
-#   문서 준비:     data/uploads/ 디렉토리에 PDF/EPUB/TXT 복사
 #   전체 스택 실행: docker compose up -d --build
+#   개발 모드:      docker compose -f docker-compose.yml -f compose.dev.yml up --build
+#                   (백엔드 소스 마운트 + 자동 리로드)
+#   slim 이미지:    BACKEND_EXTRAS="--extra doc-parsers" docker compose up -d --build
+#                   (torch 없이 빌드, EMBEDDING_PROVIDER=api 필요, 리랭커 비활성)
 #   중지:          docker compose down
 
 services:
   # ── Qdrant 벡터 DB ──────────────────────────────────────────────────────
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20.3
     container_name: mai-qdrant
     # 로컬에서만 접근 가능하도록 127.0.0.1에 바인딩 (외부 노출 금지)
     ports:
@@ -23,15 +26,16 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        UV_EXTRAS: ${BACKEND_EXTRAS:---extra local-models --extra doc-parsers}
     container_name: mai-backend
-    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # 프론트엔드(nginx)가 /api를 프록시하므로 백엔드는 로컬에만 노출
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./data/uploads:/data/uploads
-      - ./backend/app:/app/app
       - ./backend/data:/app/data
-      - ./docker_volume/models:/root/.cache/huggingface
+      - ./docker_volume/models:/home/app/.cache/huggingface
     depends_on:
       - qdrant
     environment:

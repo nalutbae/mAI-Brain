@@ -6,7 +6,7 @@ WORKDIR /app
 
 # 의존성 설치 (캐시 최적화)
 COPY package.json package-lock.json* ./
-RUN npm install --frozen-lockfile 2>/dev/null || npm install
+RUN npm ci
 
 # 소스 코드 복사
 COPY . .
@@ -20,7 +20,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
 # ── 실행 스테이지 ─────────────────────────────────────────────────────────
-FROM nginx:alpine
+FROM nginx:1.27-alpine
 
 # nginx 설정
 COPY nginx.conf /etc/nginx/conf.d/default.conf

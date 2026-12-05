@@ -1,30 +1,61 @@
-# 범용 AI 챗봇 — 백엔드 Dockerfile
-# 단일 스테이지: build-essential 설치 → uv sync → build-essential 제거
-FROM python:3.11-slim
+# mAI-Brain 백엔드 Dockerfile
+#
+# 빌드 변형 (UV_EXTRAS):
+#   full (기본): 로컬 임베딩·리랭커(torch) + DOCX/HWP/XLSX 파서
+#     docker build -t mai-brain-backend .
+#   slim: API 임베딩만 사용, 리랭커 비활성 (이미지가 수 GB 작음)
+#     docker build --build-arg UV_EXTRAS="--extra doc-parsers" -t mai-brain-backend:slim .
 
-WORKDIR /app
+ARG PYTHON_VERSION=3.11
 
-# uv 설치
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+FROM ghcr.io/astral-sh/uv:0.11.16 AS uv
 
-# 빌드 의존성 + OCR 의존성 설치
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    python3-dev \
-    tesseract-ocr \
-    tesseract-ocr-kor \
+# ── 빌드 스테이지: 의존성 설치 ──────────────────────────────────────────────
+FROM python:${PYTHON_VERSION}-slim AS builder
+
+COPY --from=uv /uv /usr/local/bin/uv
+
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# 의존성 설치 (캐시 최적화)
-COPY pyproject.toml uv.lock* ./
-RUN uv sync --no-dev --frozen 2>/dev/null || uv sync --no-dev
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
 
-# 빌드 의존성 제거 (최종 이미지 크기 최적화)
-RUN apt-get purge -y build-essential python3-dev && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+ARG UV_EXTRAS="--extra local-models --extra doc-parsers"
 
-# 앱 코드 복사
-COPY . .
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project ${UV_EXTRAS}
 
+COPY app ./app
+RUN uv sync --frozen --no-dev ${UV_EXTRAS}
+
+# ── 실행 스테이지 ─────────────────────────────────────────────────────────
+FROM python:${PYTHON_VERSION}-slim
+
+# OCR 런타임 (tesseract 한국어·영어)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tesseract-ocr \
+        tesseract-ocr-kor \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /data/uploads /app/data /home/app/.cache/huggingface \
+    && chown -R app:app /data /app /home/app/.cache
+
+WORKDIR /app
+COPY --from=builder --chown=app:app /app /app
+
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    HF_HOME=/home/app/.cache/huggingface \
+    UPLOAD_DIR=/data/uploads
+
+USER app
 EXPOSE 8000
 
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from scalar_fastapi import get_scalar_api_reference
 
+from app import __version__
 from app.config import get_settings
 
 # INFO 레벨 로깅 설정 (스트리밍 디버그 등)
@@ -75,7 +76,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     description="mAI-Brain — 지식 기반 검색 증강 답변 플랫폼",
-    version="0.2.0",
+    version=__version__,
     debug=settings.debug,
     lifespan=lifespan,
     redirect_slashes=False,  # nginx 프록시 환경에서 307 리다이렉트 CORS 문제 방지
@@ -101,7 +102,7 @@ async def health_check():
 async def root():
     return {
         "app": settings.app_name,
-        "version": "0.2.0",
+        "version": __version__,
         "docs": "/docs",
         "scalar": "/scalar",
         "health": "/health",

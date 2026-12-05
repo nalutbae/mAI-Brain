@@ -19,8 +19,15 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+try:  # torch/transformers는 선택 의존성 (extra: local-models)
+    import torch
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    _HAS_TORCH = True
+except ImportError:  # pragma: no cover - 설치 구성에 따라 다름
+    torch = None  # type: ignore[assignment]
+    AutoModelForSequenceClassification = AutoTokenizer = None  # type: ignore[assignment,misc]
+    _HAS_TORCH = False
 
 from app.config import ChatMode, get_settings
 from app.models.chat import SearchHit
@@ -202,6 +209,7 @@ RERANK_FINAL_K = {
 # --------------------------------------------------------------------------- #
 
 _reranker_instance: Optional[Reranker] = None
+_warned_missing_torch = False
 
 def get_reranker() -> Reranker | None:
     """리랭커 인스턴스 반환.
@@ -215,6 +223,16 @@ def get_reranker() -> Reranker | None:
 
     if not settings.reranker_enabled:
         logger.debug("리랭커 비활성화 — 검색 결과를 그대로 반환")
+        return None
+
+    if not _HAS_TORCH:
+        global _warned_missing_torch
+        if not _warned_missing_torch:
+            logger.warning(
+                "torch/transformers가 설치되지 않아 리랭커를 건너뜁니다. "
+                "사용하려면 'uv sync --extra local-models'로 설치하세요."
+            )
+            _warned_missing_torch = True
         return None
 
     if _reranker_instance is None:
