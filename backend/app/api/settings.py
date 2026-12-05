@@ -259,7 +259,7 @@ def list_available_embedding_providers():
 # ---------------------------------------------------------------------------
 
 @router.post("/providers/test")
-async def test_provider_connection(req: ConnectionTestRequest):
+def test_provider_connection(req: ConnectionTestRequest):
     """프로바이더 연결 테스트."""
     import time
 

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from app.utils.fileio import atomic_write_text
 
 
 # ---------------------------------------------------------------------------
@@ -413,11 +414,7 @@ class ProviderSettingsStore:
 
     def _save(self) -> None:
         """JSON 파일에 설정 저장."""
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(
-            self._data.model_dump_json(indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_text(self._path, self._data.model_dump_json(indent=2))
 
     def _init_from_env(self) -> None:
         """레거시 .env 환경변수에서 초기 프로바이더 구성.

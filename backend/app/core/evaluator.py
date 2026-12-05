@@ -32,6 +32,7 @@ from app.models.evaluation import (
     SingleEvalResult,
     EvaluationStats,
 )
+from app.utils.fileio import atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -63,14 +64,7 @@ class QAPairStore:
             return []
 
     def _save(self) -> None:
-        self._path.write_text(
-            json.dumps(
-                [pair.model_dump() for pair in self._pairs],
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+        atomic_write_json(self._path, [pair.model_dump() for pair in list(self._pairs)])
 
     def list_all(self) -> list[QAPair]:
         return list(self._pairs)
@@ -125,10 +119,7 @@ class EvalResultStore:
 
     def save(self, eval_run: EvaluationRun) -> Path:
         file_path = self._dir / f"{eval_run.id}.json"
-        file_path.write_text(
-            json.dumps(eval_run.model_dump(), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(file_path, eval_run.model_dump())
         return file_path
 
     def get(self, eval_id: str) -> Optional[EvaluationRun]:

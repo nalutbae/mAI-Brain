@@ -46,7 +46,7 @@ def _get_snippet_base_url() -> str:
 # --------------------------------------------------------------------------- #
 
 @router.get("", response_model=WidgetConfigListResponse, dependencies=[Depends(require_admin)])
-async def list_widgets():
+def list_widgets():
     """모든 위젯 설정 목록을 반환합니다."""
     store = get_widget_store()
     widgets = store.list_widgets()
@@ -54,14 +54,14 @@ async def list_widgets():
 
 
 @router.post("", response_model=WidgetConfig, status_code=201, dependencies=[Depends(require_admin)])
-async def create_widget(config: WidgetConfigCreate):
+def create_widget(config: WidgetConfigCreate):
     """새 위젯 설정을 생성합니다."""
     store = get_widget_store()
     return store.create_widget(config.model_dump(mode="json"))
 
 
 @router.get("/{widget_id}", response_model=WidgetConfig, dependencies=[Depends(require_admin)])
-async def get_widget(widget_id: str):
+def get_widget(widget_id: str):
     """특정 위젯 설정을 반환합니다."""
     store = get_widget_store()
     widget = store.get_widget(widget_id)
@@ -71,7 +71,7 @@ async def get_widget(widget_id: str):
 
 
 @router.put("/{widget_id}", response_model=WidgetConfig, dependencies=[Depends(require_admin)])
-async def update_widget(widget_id: str, updates: WidgetConfigUpdate):
+def update_widget(widget_id: str, updates: WidgetConfigUpdate):
     """위젯 설정을 업데이트합니다."""
     store = get_widget_store()
     updated = store.update_widget(widget_id, updates)
@@ -81,7 +81,7 @@ async def update_widget(widget_id: str, updates: WidgetConfigUpdate):
 
 
 @router.delete("/{widget_id}", dependencies=[Depends(require_admin)])
-async def delete_widget(widget_id: str):
+def delete_widget(widget_id: str):
     """위젯 설정을 삭제합니다."""
     store = get_widget_store()
     if not store.delete_widget(widget_id):
@@ -94,7 +94,7 @@ async def delete_widget(widget_id: str):
 # --------------------------------------------------------------------------- #
 
 @router.post("/{widget_id}/token", response_model=WidgetTokenResponse)
-async def issue_widget_token(widget_id: str, request: WidgetTokenRequest):
+def issue_widget_token(widget_id: str, request: WidgetTokenRequest):
     """익명 위젯 세션 토큰을 발급합니다.
 
     위젯이 삽입된 페이지에서 최초 로드 시 호출되어,
@@ -148,7 +148,7 @@ async def issue_widget_token(widget_id: str, request: WidgetTokenRequest):
 # --------------------------------------------------------------------------- #
 
 @router.get("/{widget_id}/snippet", response_model=WidgetSnippetResponse, dependencies=[Depends(require_admin)])
-async def get_widget_snippet(widget_id: str):
+def get_widget_snippet(widget_id: str):
     """위젯 삽입용 HTML 스니펫을 반환합니다."""
     store = get_widget_store()
     widget = store.get_widget(widget_id)

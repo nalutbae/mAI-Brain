@@ -38,7 +38,7 @@ router = APIRouter()
 # --------------------------------------------------------------------------- #
 
 @router.post("", response_model=SessionResponse)
-async def create_session(request: SessionCreateRequest):
+def create_session(request: SessionCreateRequest):
     """새 대화 세션 생성.
 
     세션 ID가 자동으로 발급되며, 이후 채팅 요청 시 session_id를 전달하면
@@ -57,7 +57,7 @@ async def create_session(request: SessionCreateRequest):
 
 
 @router.get("", response_model=SessionListResponse)
-async def list_sessions(
+def list_sessions(
     limit: int = Query(default=50, ge=1, le=200, description="페이지 크기"),
     offset: int = Query(default=0, ge=0, description="오프셋"),
 ):
@@ -143,7 +143,7 @@ async def export_all_sessions(
 # --------------------------------------------------------------------------- #
 
 @router.get("/{session_id}", response_model=SessionDetailResponse)
-async def get_session_detail(session_id: str):
+def get_session_detail(session_id: str):
     """세션 상세 조회 (대화 내역 포함)."""
     store = get_session_store()
 
@@ -168,7 +168,7 @@ async def get_session_detail(session_id: str):
 
 
 @router.delete("/{session_id}")
-async def delete_session(session_id: str):
+def delete_session(session_id: str):
     """세션 및 대화 기록 삭제."""
     store = get_session_store()
 

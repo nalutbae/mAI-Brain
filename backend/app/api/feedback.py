@@ -30,7 +30,7 @@ router = APIRouter()
 
 
 @router.post("", response_model=Feedback, status_code=201)
-async def create_feedback(request: FeedbackCreate):
+def create_feedback(request: FeedbackCreate):
     """피드백 제출.
 
     사용자가 AI 응답에 대한 평가(👍/👎) 또는 정정 정보를 제출합니다.
@@ -52,7 +52,7 @@ async def create_feedback(request: FeedbackCreate):
 
 
 @router.get("", response_model=list[Feedback])
-async def list_feedback(
+def list_feedback(
     feedback_type: Optional[FeedbackType] = Query(None, description="피드백 유형 필터"),
     session_id: Optional[str] = Query(None, description="세션 ID 필터"),
     limit: int = Query(50, ge=1, le=200, description="조회 수 제한"),
@@ -74,7 +74,7 @@ async def list_feedback(
 
 
 @router.get("/stats", response_model=FeedbackStats)
-async def get_feedback_stats():
+def get_feedback_stats():
     """피드백 통계 조회.
 
     전체 피드백 수, 만족률, 태그 분포, 최근 트렌드를 반환합니다.
@@ -84,7 +84,7 @@ async def get_feedback_stats():
 
 
 @router.get("/suggestions", response_model=list[FeedbackSuggestion])
-async def get_feedback_suggestions():
+def get_feedback_suggestions():
     """자동 개선 제안 조회.
 
     누적 피드백을 분석하여 RAG 품질 개선 제안을 생성합니다.
@@ -101,7 +101,7 @@ async def get_feedback_suggestions():
 
 
 @router.get("/session/{session_id}", response_model=list[Feedback])
-async def get_session_feedback(session_id: str):
+def get_session_feedback(session_id: str):
     """세션별 피드백 조회."""
     analyzer = get_feedback_analyzer()
     feedbacks = analyzer.store.list_by_session(session_id)

@@ -14,6 +14,7 @@ EmbeddingProvider 추상 인터페이스 기반:
 from __future__ import annotations
 
 import logging
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional
@@ -384,6 +385,9 @@ class CohereEmbedding(EmbeddingProvider):
 _provider_instance: Optional[EmbeddingProvider] = None
 
 
+_provider_lock = threading.Lock()
+
+
 def get_embedding_provider(force_new: bool = False) -> EmbeddingProvider:
     """ProviderSettingsStore에서 현재 임베딩 프로바이더 설정을 읽어 인스턴스 반환.
 
@@ -398,6 +402,16 @@ def get_embedding_provider(force_new: bool = False) -> EmbeddingProvider:
 
     if _provider_instance is not None and not force_new:
         return _provider_instance
+
+    # 여러 스레드(요청·인덱싱)가 동시에 들어와 모델을 두 번 로드하지 않게 잠근다
+    with _provider_lock:
+        if _provider_instance is not None and not force_new:
+            return _provider_instance
+        return _create_embedding_provider()
+
+
+def _create_embedding_provider() -> EmbeddingProvider:
+    global _provider_instance
 
     store = ProviderSettingsStore.get()
     emb_config = store.get_active_embedding_provider()

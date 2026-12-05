@@ -39,7 +39,7 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 @router.get("/profiles", response_model=list[ChunkingProfile])
-async def list_profiles():
+def list_profiles():
     """모든 청킹 프로파일 목록을 반환합니다.
 
     내장 프로파일(builtin_*)과 커스텀 프로파일을 모두 포함합니다.
@@ -49,7 +49,7 @@ async def list_profiles():
 
 
 @router.post("/profiles", response_model=ChunkingProfile, status_code=201)
-async def create_profile(data: ChunkingProfileCreate):
+def create_profile(data: ChunkingProfileCreate):
     """새 커스텀 청킹 프로파일을 생성합니다.
 
     내장 프로파일과 이름이 중복되면 생성할 수 없습니다.
@@ -63,7 +63,7 @@ async def create_profile(data: ChunkingProfileCreate):
 
 
 @router.put("/profiles/{profile_id}", response_model=ChunkingProfile)
-async def update_profile(profile_id: str, data: ChunkingProfileUpdate):
+def update_profile(profile_id: str, data: ChunkingProfileUpdate):
     """커스텀 청킹 프로파일을 수정합니다.
 
     내장 프로파일(builtin_*)은 수정할 수 없습니다.
@@ -79,7 +79,7 @@ async def update_profile(profile_id: str, data: ChunkingProfileUpdate):
 
 
 @router.delete("/profiles/{profile_id}")
-async def delete_profile(profile_id: str):
+def delete_profile(profile_id: str):
     """커스텀 청킹 프로파일을 삭제합니다.
 
     내장 프로파일과 기본 프로파일은 삭제할 수 없습니다.
@@ -95,7 +95,7 @@ async def delete_profile(profile_id: str):
 
 
 @router.post("/profiles/{profile_id}/default", response_model=ChunkingProfile)
-async def set_default_profile(profile_id: str):
+def set_default_profile(profile_id: str):
     """기본 청킹 프로파일을 설정합니다.
 
     지정한 프로파일이 기본값으로 설정되고,
@@ -113,7 +113,7 @@ async def set_default_profile(profile_id: str):
 # ---------------------------------------------------------------------------
 
 @router.post("/preview", response_model=ChunkPreview)
-async def preview_chunking(request: ChunkPreviewRequest):
+def preview_chunking(request: ChunkPreviewRequest):
     """텍스트를 청킹 프로파일로 미리보기합니다.
 
     실제 인덱싱에 영향을 주지 않는 읽기 전용 작업입니다.

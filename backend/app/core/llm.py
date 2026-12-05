@@ -9,6 +9,7 @@ ProviderSettingsStore 기반 다중 프로바이더 지원:
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Optional
 
 import httpx
@@ -236,6 +237,25 @@ def get_base_system_prompt(workspace_id: Optional[str] = None) -> str:
 # LLM 클라이언트 — ProviderSettingsStore 기반 다중 프로바이더
 # --------------------------------------------------------------------------- #
 
+_HTTP_CLIENT: Optional[httpx.Client] = None
+_HTTP_CLIENT_LOCK = threading.Lock()
+
+
+def _http_client() -> httpx.Client:
+    """LLM 호출용 공유 HTTP 클라이언트 (연결 재사용으로 매 호출 TCP·TLS 핸드셰이크 제거).
+
+    httpx.Client는 스레드 안전하므로 요청 스레드들이 함께 쓴다.
+    """
+    global _HTTP_CLIENT
+    if _HTTP_CLIENT is None:
+        with _HTTP_CLIENT_LOCK:
+            if _HTTP_CLIENT is None:
+                _HTTP_CLIENT = httpx.Client(
+                    limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
+                )
+    return _HTTP_CLIENT
+
+
 class LLMClient:
     """LLM API 클라이언트.
 
@@ -412,7 +432,7 @@ class LLMClient:
             headers["Authorization"] = f"Bearer {api_key}"
 
         try:
-            response = httpx.post(
+            response = _http_client().post(
                 base_url,  # 이미 /api/chat 전체 URL
                 headers=headers,
                 json={
@@ -483,7 +503,7 @@ class LLMClient:
             return None
 
         try:
-            response = httpx.post(
+            response = _http_client().post(
                 url,
                 headers={
                     "Authorization": f"Bearer {api_key}",
@@ -556,7 +576,7 @@ class LLMClient:
             body["system"] = "\n\n".join(system_prompts)
 
         try:
-            response = httpx.post(
+            response = _http_client().post(
                 url,
                 headers={
                     "x-api-key": api_key,

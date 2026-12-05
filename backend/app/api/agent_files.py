@@ -14,7 +14,7 @@ router = APIRouter()
 
 
 @router.get("/files/{filename}")
-async def download_agent_file(filename: str):
+def download_agent_file(filename: str):
     """에이전트 내보내기 디렉토리 안의 파일만 내려준다."""
     base = Path(agent_tools.SAVE_DIR).resolve()
     target = (base / filename).resolve()

@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import logging
+
 from typing import Optional
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.auth_jwt import get_current_user
@@ -87,6 +89,11 @@ async def _handle_agent_mode(query: str, session_id: Optional[str]) -> AgentResp
 
 
 async def _handle_normal_mode(request: ChatRequest, store) -> ChatResponse:
+    """검색·LLM 호출이 모두 동기이므로 스레드 풀에서 실행한다 (이벤트 루프 차단 방지)."""
+    return await run_in_threadpool(_handle_normal_mode_sync, request, store)
+
+
+def _handle_normal_mode_sync(request: ChatRequest, store) -> ChatResponse:
     """일반 채팅 모드 처리 (기존 로직)"""
     # 1. 세션 확인 / 자동 생성
     session_id = request.session_id
@@ -237,7 +244,7 @@ async def _handle_normal_mode(request: ChatRequest, store) -> ChatResponse:
 
 
 @router.get("/history/{session_id}", response_model=list[ChatHistoryItem], dependencies=[Depends(get_current_user)])
-async def get_chat_history(session_id: str):
+def get_chat_history(session_id: str):
     """세션 대화 기록 조회."""
     store = get_session_store()
 
@@ -270,7 +277,7 @@ async def get_chat_history(session_id: str):
 # ── 에이전트 도구 API ───────────────────────────────────────────────────── #
 
 @router.get("/agent/tools", response_model=list[AgentToolSpec])
-async def list_agent_tools():
+def list_agent_tools():
     """사용 가능한 에이전트 도구 목록 조회"""
     from app.core.agent_tools.registry import get_tool_registry
     registry = get_tool_registry()

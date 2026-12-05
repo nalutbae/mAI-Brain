@@ -25,6 +25,7 @@ from app.models.system_prompt import (
     SystemPromptUpdate,
 )
 from app.models.workspace import DATA_DIR
+from app.utils.fileio import atomic_write_json
 
 # ── 데이터 저장 경로 ──────────────────────────────────────────────────────
 
@@ -125,11 +126,8 @@ class SystemPromptStore:
     def _save(self):
         """프롬프트 데이터를 디스크에 저장"""
         data_file = self.data_dir / "system_prompts.json"
-        raw = {k: v.model_dump() for k, v in self._prompts.items()}
-        data_file.write_text(
-            json.dumps(raw, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        raw = {k: v.model_dump() for k, v in list(self._prompts.items())}
+        atomic_write_json(data_file, raw)
 
     def list_prompts(
         self,

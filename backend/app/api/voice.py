@@ -28,7 +28,7 @@ router = APIRouter()
 
 
 @router.get("")
-async def voice_status():
+def voice_status():
     """음성 API 상태 확인 — 설정된 제공자 반환"""
     settings = get_settings()
     return {

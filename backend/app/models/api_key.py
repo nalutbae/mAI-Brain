@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from app.utils.fileio import atomic_write_json
 
 
 # ── Pydantic 모델 ──────────────────────────────────────────────────────────
@@ -110,10 +111,7 @@ class ApiKeyStore:
 
     def _save(self):
         """키 데이터를 파일에 저장."""
-        self._path.write_text(
-            json.dumps(self._keys, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(self._path, dict(self._keys))
 
     # ── 공개 API ──────────────────────────────────────────────────────
 

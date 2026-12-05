@@ -13,8 +13,10 @@ SSE 이벤트 형식:
 from __future__ import annotations
 
 import json
+
 import logging
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
@@ -103,7 +105,7 @@ async def stream_chat(request: ChatRequest, req: Request):
     if effective_workspace_id:
         from app.core.workspace import get_workspace_store
         ws_store = get_workspace_store()
-        collection_name = ws_store.get_collection_name(effective_workspace_id)
+        collection_name = await run_in_threadpool(ws_store.get_collection_name, effective_workspace_id)
         # 워크스페이스에 할당된 문서 ID 목록 (폴백 필터링용)
         workspace = ws_store.get_workspace(effective_workspace_id)
         if workspace:
@@ -114,7 +116,9 @@ async def stream_chat(request: ChatRequest, req: Request):
     search_result = None
     if not is_creative:
         try:
-            search_result = hybrid_search(
+            # 임베딩·벡터 검색·리랭킹은 동기 작업이므로 스레드에서 실행 (이벤트 루프 차단 방지)
+            search_result = await run_in_threadpool(
+                hybrid_search,
                 query=request.question,
                 mode=request.mode,
                 session_id=session_id,
@@ -127,7 +131,7 @@ async def stream_chat(request: ChatRequest, req: Request):
 
     # 4. 컨텍스트 관리자로 대화 기록 로드 (요약 + 고정 문서 + 최근 대화)
     ctx_manager = get_context_manager()
-    context_data = ctx_manager.get_context_for_chat(session_id)
+    context_data = await run_in_threadpool(ctx_manager.get_context_for_chat, session_id)
 
     # 요약이 있으면 chat_history 앞에 요약 시스템 메시지 추가
     chat_history = context_data["chat_history"]

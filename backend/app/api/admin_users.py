@@ -32,7 +32,7 @@ def _user_to_response(user: dict) -> UserResponse:
 # ── 사용자 목록 ───────────────────────────────────────────────────────────────
 
 @router.get("", response_model=list[UserResponse])
-async def list_users(
+def list_users(
     limit: int = 50,
     offset: int = 0,
     admin: dict = Depends(require_admin),
@@ -46,7 +46,7 @@ async def list_users(
 # ── 사용자 상세 ───────────────────────────────────────────────────────────────
 
 @router.get("/{user_id}", response_model=UserResponse)
-async def get_user(
+def get_user(
     user_id: str,
     admin: dict = Depends(require_admin),
 ):
@@ -61,7 +61,7 @@ async def get_user(
 # ── 역할 변경 ─────────────────────────────────────────────────────────────────
 
 @router.put("/{user_id}/role", response_model=UserResponse)
-async def update_role(
+def update_role(
     user_id: str,
     req: RoleUpdate,
     admin: dict = Depends(require_admin),
@@ -91,7 +91,7 @@ async def update_role(
 # ── 활성/비활성 ──────────────────────────────────────────────────────────────
 
 @router.put("/{user_id}/active", response_model=UserResponse)
-async def update_active(
+def update_active(
     user_id: str,
     req: ActiveUpdate,
     admin: dict = Depends(require_admin),
@@ -117,7 +117,7 @@ async def update_active(
 # ── 사용자 삭제 ───────────────────────────────────────────────────────────────
 
 @router.delete("/{user_id}")
-async def delete_user(
+def delete_user(
     user_id: str,
     admin: dict = Depends(require_admin),
 ):
@@ -141,7 +141,7 @@ async def delete_user(
 # ── 사용자 통계 ───────────────────────────────────────────────────────────────
 
 @router.get("/stats/summary")
-async def user_stats(
+def user_stats(
     admin: dict = Depends(require_admin),
 ):
     """관리자: 사용자 통계."""

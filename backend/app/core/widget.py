@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.models.widget import WidgetConfig, WidgetTheme, WidgetConfigUpdate
+from app.utils.fileio import atomic_write_json, path_lock
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +89,7 @@ class WidgetSettingsStore:
 
     def _write(self, data: dict) -> None:
         """설정 파일 쓰기."""
-        with open(self.path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        atomic_write_json(self.path, data)
 
     def _find_widget(self, widget_id: str, widgets: list[dict]) -> Optional[tuple[int, dict]]:
         for i, w in enumerate(widgets):
@@ -112,50 +112,53 @@ class WidgetSettingsStore:
 
     def create_widget(self, config: dict) -> WidgetConfig:
         """새 위젯 설정 생성."""
-        data = self._read()
-        widgets = data.get("widgets", [])
-        new_config = _DEFAULT_CONFIG.model_dump(mode="json")
-        new_config.update(config)
-        new_config["id"] = secrets.token_hex(8)
-        new_config["created_at"] = datetime.now(timezone.utc).isoformat()
-        new_config["updated_at"] = new_config["created_at"]
-        widgets.append(new_config)
-        self._write({"widgets": widgets})
-        return WidgetConfig(**new_config)
+        with path_lock(self.path):
+            data = self._read()
+            widgets = data.get("widgets", [])
+            new_config = _DEFAULT_CONFIG.model_dump(mode="json")
+            new_config.update(config)
+            new_config["id"] = secrets.token_hex(8)
+            new_config["created_at"] = datetime.now(timezone.utc).isoformat()
+            new_config["updated_at"] = new_config["created_at"]
+            widgets.append(new_config)
+            self._write({"widgets": widgets})
+            return WidgetConfig(**new_config)
 
     def update_widget(self, widget_id: str, updates: WidgetConfigUpdate) -> Optional[WidgetConfig]:
         """위젯 설정 업데이트."""
-        data = self._read()
-        widgets = data.get("widgets", [])
-        result = self._find_widget(widget_id, widgets)
-        if not result:
-            return None
+        with path_lock(self.path):
+            data = self._read()
+            widgets = data.get("widgets", [])
+            result = self._find_widget(widget_id, widgets)
+            if not result:
+                return None
 
-        idx, widget = result
-        update_dict = updates.model_dump(exclude_none=True)
+            idx, widget = result
+            update_dict = updates.model_dump(exclude_none=True)
 
-        if "theme" in update_dict and isinstance(update_dict["theme"], WidgetTheme):
-            widget.setdefault("theme", {})
-            for k, v in update_dict["theme"].model_dump(exclude_none=True).items():
-                widget["theme"][k] = v
-            del update_dict["theme"]
+            if "theme" in update_dict and isinstance(update_dict["theme"], WidgetTheme):
+                widget.setdefault("theme", {})
+                for k, v in update_dict["theme"].model_dump(exclude_none=True).items():
+                    widget["theme"][k] = v
+                del update_dict["theme"]
 
-        widget.update(update_dict)
-        widget["updated_at"] = datetime.now(timezone.utc).isoformat()
-        widgets[idx] = widget
-        self._write({"widgets": widgets})
-        return WidgetConfig(**widget)
+            widget.update(update_dict)
+            widget["updated_at"] = datetime.now(timezone.utc).isoformat()
+            widgets[idx] = widget
+            self._write({"widgets": widgets})
+            return WidgetConfig(**widget)
 
     def delete_widget(self, widget_id: str) -> bool:
         """위젯 설정 삭제."""
-        data = self._read()
-        widgets = data.get("widgets", [])
-        result = self._find_widget(widget_id, widgets)
-        if result:
-            widgets.pop(result[0])
-            self._write({"widgets": widgets})
-            return True
-        return False
+        with path_lock(self.path):
+            data = self._read()
+            widgets = data.get("widgets", [])
+            result = self._find_widget(widget_id, widgets)
+            if result:
+                widgets.pop(result[0])
+                self._write({"widgets": widgets})
+                return True
+            return False
 
 
 # --------------------------------------------------------------------------- #

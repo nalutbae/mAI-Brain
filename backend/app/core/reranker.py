@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Optional
 
 try:  # torch/transformers는 선택 의존성 (extra: local-models)
@@ -50,6 +51,7 @@ class Reranker:
         self._tokenizer: AutoTokenizer | None = None
         self._model: AutoModelForSequenceClassification | None = None
         self._initialized = False
+        self._load_lock = threading.Lock()
         logger.info(
             "Reranker 초기화 예약: model=%s, device=%s (지연 로드)",
             self._model_name, self._device,
@@ -68,10 +70,15 @@ class Reranker:
         return "cpu"
 
     def _ensure_model(self) -> None:
-        """모델 지연 로드 (첫 호출 시에만 초기화)."""
+        """모델 지연 로드 (첫 호출 시에만 초기화, 스레드 안전)."""
         if self._initialized:
             return
+        with self._load_lock:
+            if self._initialized:
+                return
+            self._load_model()
 
+    def _load_model(self) -> None:
         logger.info(
             "Reranker 모델 로드 시작: %s (device=%s)",
             self._model_name, self._device,
@@ -172,6 +179,10 @@ class Reranker:
 
     def reset(self) -> None:
         """모델 해제 (메모리 절약)."""
+        with self._load_lock:
+            self._reset_unlocked()
+
+    def _reset_unlocked(self) -> None:
         if self._model is not None:
             del self._model
             self._model = None

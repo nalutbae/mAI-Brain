@@ -30,7 +30,7 @@ router = APIRouter()
 
 
 @router.post("/pin", response_model=PinnedDocument)
-async def pin_document(request: PinDocumentRequest):
+def pin_document(request: PinDocumentRequest):
     """문서를 세션에 고정.
 
     고정된 문서는 해당 세션의 컨텍스트에 항상 포함됩니다.
@@ -57,7 +57,7 @@ async def pin_document(request: PinDocumentRequest):
 
 
 @router.delete("/pin/{session_id}/{document_id}", response_model=dict)
-async def unpin_document(session_id: str, document_id: str):
+def unpin_document(session_id: str, document_id: str):
     """문서 고정 해제."""
     ctx = get_context_manager()
     success = ctx.unpin_document(session_id, document_id)
@@ -72,7 +72,7 @@ async def unpin_document(session_id: str, document_id: str):
 
 
 @router.get("/pins/{session_id}", response_model=list[PinnedDocument])
-async def get_pinned_documents(session_id: str):
+def get_pinned_documents(session_id: str):
     """세션에 고정된 문서 목록 조회."""
     store = get_session_store()
 
@@ -98,7 +98,7 @@ async def get_pinned_documents(session_id: str):
 
 
 @router.post("/summarize/{session_id}", response_model=SummarizeResponse)
-async def summarize_history(session_id: str, max_recent: int = 10):
+def summarize_history(session_id: str, max_recent: int = 10):
     """세션 대화 기록 수동 요약.
 
     이전 대화 기록이 임계값을 넘을 경우 LLM으로 요약을 생성합니다.
@@ -136,7 +136,7 @@ async def summarize_history(session_id: str, max_recent: int = 10):
 
 
 @router.get("/summary/{session_id}", response_model=Optional[ContextSummary])
-async def get_summary(session_id: str):
+def get_summary(session_id: str):
     """세션의 현재 요약 조회.
 
     요약이 없으면 null을 반환합니다.

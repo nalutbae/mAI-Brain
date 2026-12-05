@@ -39,6 +39,24 @@ class LLMStreamClient:
 
     def __init__(self, timeout: float = 120.0) -> None:
         self._timeout = timeout
+        self._http: Optional[httpx.AsyncClient] = None
+        self._http_loop = None
+
+    def _client(self) -> httpx.AsyncClient:
+        """공유 비동기 HTTP 클라이언트 (연결 재사용).
+
+        AsyncClient는 만든 이벤트 루프에 묶이므로 루프가 바뀌면 새로 만든다.
+        """
+        import asyncio
+
+        loop = asyncio.get_running_loop()
+        if self._http is None or self._http.is_closed or self._http_loop is not loop:
+            self._http_loop = loop
+            self._http = httpx.AsyncClient(
+                timeout=httpx.Timeout(self._timeout, read=180.0),
+                limits=httpx.Limits(max_connections=50, max_keepalive_connections=10),
+            )
+        return self._http
 
     @property
     def _store(self) -> ProviderSettingsStore:
@@ -225,23 +243,23 @@ class LLMStreamClient:
             "stream": True,
         }
 
-        async with httpx.AsyncClient(timeout=httpx.Timeout(self._timeout, read=180.0)) as client:
-            async with client.stream("POST", url, headers=headers, json=payload) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line.startswith("data: "):
-                        continue
-                    data_str = line[6:]  # "data: " 제거
-                    if data_str.strip() == "[DONE]":
-                        return
-                    try:
-                        chunk_data = json.loads(data_str)
-                        delta = chunk_data.get("choices", [{}])[0].get("delta", {})
-                        content = delta.get("content", "")
-                        if content:
-                            yield content
-                    except json.JSONDecodeError:
-                        continue
+        client = self._client()
+        async with client.stream("POST", url, headers=headers, json=payload) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                data_str = line[6:]  # "data: " 제거
+                if data_str.strip() == "[DONE]":
+                    return
+                try:
+                    chunk_data = json.loads(data_str)
+                    delta = chunk_data.get("choices", [{}])[0].get("delta", {})
+                    content = delta.get("content", "")
+                    if content:
+                        yield content
+                except json.JSONDecodeError:
+                    continue
 
     # ------------------------------------------------------------------- #
     # Ollama 네이티브 스트리밍 (/api/chat)
@@ -294,61 +312,61 @@ class LLMStreamClient:
         thinking_chunks: list[str] = []
         content_chunks: list[str] = []
 
-        async with httpx.AsyncClient(timeout=httpx.Timeout(self._timeout, read=180.0)) as client:
-            async with client.stream("POST", base_url, headers=headers, json=payload) as response:
-                if response.status_code >= 400:
-                    error_body = await response.aread()
-                    error_text = error_body.decode("utf-8", errors="replace")[:500]
-                    logger.warning(
-                        "Ollama 네이티브 스트리밍 오류: %d %s (url=%s, body=%s)",
-                        response.status_code, response.reason_phrase, base_url, error_text,
-                    )
-                    raise httpx.HTTPStatusError(
-                        f"{response.status_code} {response.reason_phrase}: {error_text}",
-                        request=response.request,
-                        response=response,
-                    )
-                async for line in response.aiter_lines():
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        chunk_data = json.loads(line)
-                        msg = chunk_data.get("message", {})
-                        content = msg.get("content", "")
-                        thinking = msg.get("thinking", "")
-                        is_done = chunk_data.get("done", False)
+        client = self._client()
+        async with client.stream("POST", base_url, headers=headers, json=payload) as response:
+            if response.status_code >= 400:
+                error_body = await response.aread()
+                error_text = error_body.decode("utf-8", errors="replace")[:500]
+                logger.warning(
+                    "Ollama 네이티브 스트리밍 오류: %d %s (url=%s, body=%s)",
+                    response.status_code, response.reason_phrase, base_url, error_text,
+                )
+                raise httpx.HTTPStatusError(
+                    f"{response.status_code} {response.reason_phrase}: {error_text}",
+                    request=response.request,
+                    response=response,
+                )
+            async for line in response.aiter_lines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    chunk_data = json.loads(line)
+                    msg = chunk_data.get("message", {})
+                    content = msg.get("content", "")
+                    thinking = msg.get("thinking", "")
+                    is_done = chunk_data.get("done", False)
 
-                        # content가 있으면 즉시 yield
-                        if content:
-                            content_chunks.append(content)
-                            yield content
+                    # content가 있으면 즉시 yield
+                    if content:
+                        content_chunks.append(content)
+                        yield content
 
-                        # thinking 청크 수집 (최종 응답에서 content가 비어있을 때 폴백)
-                        if thinking:
-                            thinking_chunks.append(thinking)
+                    # thinking 청크 수집 (최종 응답에서 content가 비어있을 때 폴백)
+                    if thinking:
+                        thinking_chunks.append(thinking)
 
-                        # done 시그널: content가 전혀 없었다면 thinking을 폴백으로 사용
-                        if is_done and not content_chunks and thinking_chunks:
-                            thinking_text = "".join(thinking_chunks)
-                            if thinking_text:
-                                logger.info(
-                                    "Ollama 스트리밍: content 비어있음, thinking을 폴백으로 사용 (%d chars)",
-                                    len(thinking_text),
-                                )
-                                yield thinking_text
-
-                        # 디버그: 처음 5개 청크 로깅
-                        if len(content_chunks) + len(thinking_chunks) <= 5:
-                            logger.debug(
-                                "Ollama 스트리밍 청크 #%d: content=%r, thinking=%r, done=%s",
-                                len(content_chunks) + len(thinking_chunks),
-                                content[:50] if content else "",
-                                thinking[:50] if thinking else "",
-                                is_done,
+                    # done 시그널: content가 전혀 없었다면 thinking을 폴백으로 사용
+                    if is_done and not content_chunks and thinking_chunks:
+                        thinking_text = "".join(thinking_chunks)
+                        if thinking_text:
+                            logger.info(
+                                "Ollama 스트리밍: content 비어있음, thinking을 폴백으로 사용 (%d chars)",
+                                len(thinking_text),
                             )
-                    except json.JSONDecodeError:
-                        continue
+                            yield thinking_text
+
+                    # 디버그: 처음 5개 청크 로깅
+                    if len(content_chunks) + len(thinking_chunks) <= 5:
+                        logger.debug(
+                            "Ollama 스트리밍 청크 #%d: content=%r, thinking=%r, done=%s",
+                            len(content_chunks) + len(thinking_chunks),
+                            content[:50] if content else "",
+                            thinking[:50] if thinking else "",
+                            is_done,
+                        )
+                except json.JSONDecodeError:
+                    continue
 
     # ------------------------------------------------------------------- #
     # Anthropic 스트리밍
@@ -399,30 +417,30 @@ class LLMStreamClient:
             "Content-Type": "application/json",
         }
 
-        async with httpx.AsyncClient(timeout=httpx.Timeout(self._timeout, read=180.0)) as client:
-            async with client.stream("POST", url, headers=headers, json=body) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line.startswith("data: "):
-                        continue
-                    data_str = line[6:]
-                    try:
-                        event_data = json.loads(data_str)
-                        event_type = event_data.get("type", "")
-                        if event_type == "content_block_delta":
-                            delta = event_data.get("delta", {})
-                            text = delta.get("text", "")
-                            if text:
-                                yield text
-                        elif event_type == "message_stop":
-                            return
-                        elif event_type == "error":
-                            err = event_data.get("error", {})
-                            raise RuntimeError(
-                                f"Anthropic 스트림 오류: {err.get('type', '')} {err.get('message', '')}".strip()
-                            )
-                    except json.JSONDecodeError:
-                        continue
+        client = self._client()
+        async with client.stream("POST", url, headers=headers, json=body) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                data_str = line[6:]
+                try:
+                    event_data = json.loads(data_str)
+                    event_type = event_data.get("type", "")
+                    if event_type == "content_block_delta":
+                        delta = event_data.get("delta", {})
+                        text = delta.get("text", "")
+                        if text:
+                            yield text
+                    elif event_type == "message_stop":
+                        return
+                    elif event_type == "error":
+                        err = event_data.get("error", {})
+                        raise RuntimeError(
+                            f"Anthropic 스트림 오류: {err.get('type', '')} {err.get('message', '')}".strip()
+                        )
+                except json.JSONDecodeError:
+                    continue
 
 
 # --------------------------------------------------------------------------- #

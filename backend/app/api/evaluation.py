@@ -37,21 +37,21 @@ router = APIRouter()
 # ── QA Pairs 관리 ──────────────────────────────────────────────────────────
 
 @router.get("/qa-pairs", response_model=list[QAPair])
-async def list_qa_pairs():
+def list_qa_pairs():
     """QA pairs 목록 조회."""
     evaluator = get_evaluator()
     return evaluator.qa_store.list_all()
 
 
 @router.post("/qa-pairs", response_model=QAPair, status_code=201)
-async def create_qa_pair(create: QAPairCreate):
+def create_qa_pair(create: QAPairCreate):
     """QA pair 생성."""
     evaluator = get_evaluator()
     return evaluator.qa_store.add(create)
 
 
 @router.put("/qa-pairs/{qa_id}", response_model=QAPair)
-async def update_qa_pair(qa_id: str, update: QAPairUpdate):
+def update_qa_pair(qa_id: str, update: QAPairUpdate):
     """QA pair 수정."""
     evaluator = get_evaluator()
     pair = evaluator.qa_store.update(qa_id, update)
@@ -61,7 +61,7 @@ async def update_qa_pair(qa_id: str, update: QAPairUpdate):
 
 
 @router.delete("/qa-pairs/{qa_id}", status_code=204)
-async def delete_qa_pair(qa_id: str):
+def delete_qa_pair(qa_id: str):
     """QA pair 삭제."""
     evaluator = get_evaluator()
     if not evaluator.qa_store.delete(qa_id):
@@ -71,7 +71,7 @@ async def delete_qa_pair(qa_id: str):
 # ── 평가 실행 및 결과 ──────────────────────────────────────────────────────
 
 @router.post("/run", response_model=EvaluationRun)
-async def run_evaluation(request: EvaluationRunRequest):
+def run_evaluation(request: EvaluationRunRequest):
     """평가 실행.
 
     지정된 QA pairs에 대해 RAG 시스템을 실행하고 품질 지표를 계산합니다.
@@ -96,7 +96,7 @@ async def run_evaluation(request: EvaluationRunRequest):
 
 
 @router.get("/results", response_model=list[EvaluationRun])
-async def list_evaluation_results():
+def list_evaluation_results():
     """평가 결과 목록 조회 (최신순)."""
     evaluator = get_evaluator()
     return evaluator.result_store.list_all()
@@ -104,7 +104,7 @@ async def list_evaluation_results():
 
 # /results/{eval_id}보다 먼저 등록해야 "export"가 eval_id로 잡히지 않는다
 @router.get("/results/export")
-async def export_evaluation_results(format: str = Query("json", description="내보내기 형식 (json, csv)")):
+def export_evaluation_results(format: str = Query("json", description="내보내기 형식 (json, csv)")):
     """평가 결과를 JSON 또는 CSV로 내보냅니다."""
     import json as _json
     from fastapi.responses import Response
@@ -140,7 +140,7 @@ async def export_evaluation_results(format: str = Query("json", description="내
 
 
 @router.get("/results/{eval_id}", response_model=EvaluationRun)
-async def get_evaluation_result(eval_id: str):
+def get_evaluation_result(eval_id: str):
     """특정 평가 결과 조회."""
     evaluator = get_evaluator()
     result = evaluator.result_store.get(eval_id)
@@ -150,7 +150,7 @@ async def get_evaluation_result(eval_id: str):
 
 
 @router.get("/stats", response_model=EvaluationStats)
-async def get_evaluation_stats():
+def get_evaluation_stats():
     """평가 통계 조회."""
     evaluator = get_evaluator()
     return evaluator.get_stats()

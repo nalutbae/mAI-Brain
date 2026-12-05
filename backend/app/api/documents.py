@@ -318,7 +318,7 @@ async def upload_document(
 # --------------------------------------------------------------------------- #
 
 @router.post("/upload-async")
-async def upload_document_async(
+def upload_document_async(
     background_tasks: BackgroundTasks,
     file: UploadFile,
 ) -> dict:
@@ -379,7 +379,7 @@ async def upload_document_async(
 
 
 @router.post("/upload-multiple-async")
-async def upload_multiple_documents_async(
+def upload_multiple_documents_async(
     background_tasks: BackgroundTasks,
     files: list[UploadFile],
 ) -> list[dict]:
@@ -449,7 +449,7 @@ async def upload_multiple_documents_async(
 
 
 @router.get("/task/{task_id}")
-async def get_task_status(task_id: str) -> dict:
+def get_task_status(task_id: str) -> dict:
     """태스크 상태 조회 (폴링용).
 
     Args:
@@ -560,7 +560,7 @@ async def stream_task_progress(task_id: str) -> StreamingResponse:
 # --------------------------------------------------------------------------- #
 
 @router.get("/status/{document_id}", response_model=DocumentStatusResponse)
-async def get_document_status(document_id: str) -> DocumentStatusResponse:
+def get_document_status(document_id: str) -> DocumentStatusResponse:
     """인덱싱 상태 조회.
 
     document_id로 인덱싱 진행 상태를 확인.
@@ -589,7 +589,7 @@ async def get_document_status(document_id: str) -> DocumentStatusResponse:
 
 
 @router.get("", response_model=DocumentListResponse)
-async def list_documents() -> DocumentListResponse:
+def list_documents() -> DocumentListResponse:
     """인덱싱된 문서 목록.
 
     Qdrant에서 실제 포인트를 직접 조회하여 항상 정확한 상태를 반환합니다.
@@ -755,7 +755,7 @@ async def reindex_single_document(document_id: str):
 
 
 @router.get("/{document_id}")
-async def get_document_detail(document_id: str):
+def get_document_detail(document_id: str):
     """문서 상세 정보 조회."""
     state = _find_document(document_id)
     if state is None:
@@ -767,7 +767,7 @@ async def get_document_detail(document_id: str):
 
 
 @router.delete("/{document_id}")
-async def delete_document(document_id: str):
+def delete_document(document_id: str):
     """문서 삭제.
 
     벡터 DB의 청크, 워크스페이스 할당, 업로드된 원본 파일을 함께 지웁니다.
@@ -834,7 +834,7 @@ async def upload_url(url: str = Query(..., description="인덱싱할 웹페이�
     # 웹페이지 텍스트 추출
     from app.ingestion.parser import extract_url
     try:
-        result = extract_url(url)
+        result = await asyncio.to_thread(extract_url, url)
     except ImportError as e:
         raise HTTPException(status_code=501, detail=str(e))
     except Exception as e:

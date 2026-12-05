@@ -27,6 +27,7 @@ from app.models.feedback import (
     FeedbackTag,
     ImprovementTarget,
 )
+from app.utils.fileio import atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -58,14 +59,7 @@ class FeedbackStore:
             return []
 
     def _save(self) -> None:
-        self._file.write_text(
-            json.dumps(
-                [fb.model_dump() for fb in self._feedbacks],
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+        atomic_write_json(self._file, [fb.model_dump() for fb in list(self._feedbacks)])
 
     def add(self, create: FeedbackCreate) -> Feedback:
         """피드백 추가."""

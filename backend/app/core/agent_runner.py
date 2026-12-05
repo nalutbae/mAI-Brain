@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -113,7 +114,7 @@ async def run_agent(
     for step_idx in range(MAX_TOOL_CALLS):
         # LLM 호출
         try:
-            response_text = llm.complete(messages, max_tokens=2048)
+            response_text = await asyncio.to_thread(llm.complete, messages, 2048)
         except Exception as exc:
             logger.error("에이전트 LLM 호출 오류: %s", exc, exc_info=True)
             return AgentResponse(
@@ -228,9 +229,10 @@ async def run_agent(
     )
 
     try:
-        final_answer = llm.complete(
+        final_answer = await asyncio.to_thread(
+            llm.complete,
             [{"role": "system", "content": final_prompt}, {"role": "user", "content": query}],
-            max_tokens=2048,
+            2048,
         )
     except Exception as exc:
         final_answer = f"에이전트 모드 종합 응답 생성 오류: {exc}"

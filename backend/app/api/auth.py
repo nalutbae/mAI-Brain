@@ -48,7 +48,7 @@ class DisplayNameUpdate(BaseModel):
 # ── 회원가입 ─────────────────────────────────────────────────────────────────
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def register(req: UserCreate, response: Response):
+def register(req: UserCreate, response: Response):
     """새 사용자 가입. 기본 역할은 user. ALLOW_REGISTRATION=false 이면 비활성화."""
     from app.config import get_settings
 
@@ -93,7 +93,7 @@ async def register(req: UserCreate, response: Response):
 # ── 로그인 ────────────────────────────────────────────────────────────────────
 
 @router.post("/login", response_model=UserResponse)
-async def login(req: UserLogin, response: Response):
+def login(req: UserLogin, response: Response):
     """사용자 로그인. 성공 시 HttpOnly 쿠키에 JWT 저장."""
     store = get_user_store()
     user = store.authenticate(req.username, req.password)
@@ -121,7 +121,7 @@ async def login(req: UserLogin, response: Response):
 # ── 로그아웃 ─────────────────────────────────────────────────────────────────
 
 @router.post("/logout")
-async def logout(response: Response):
+def logout(response: Response):
     """로그아웃. 쿠키 삭제."""
     response.delete_cookie(key=COOKIE_NAME, path="/")
     return {"message": "로그아웃되었습니다."}
@@ -130,7 +130,7 @@ async def logout(response: Response):
 # ── 내 프로필 ────────────────────────────────────────────────────────────────
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(current_user: dict = Depends(get_current_user)):
+def get_me(current_user: dict = Depends(get_current_user)):
     """현재 로그인한 사용자 정보."""
     store = get_user_store()
     user = store.get_user(current_user["id"])
@@ -142,7 +142,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 # ── 비밀번호 변경 ─────────────────────────────────────────────────────────────
 
 @router.put("/me/password")
-async def change_password(
+def change_password(
     req: PasswordChange,
     current_user: dict = Depends(get_current_user),
 ):
@@ -167,7 +167,7 @@ async def change_password(
 # ── 표시 이름 변경 ───────────────────────────────────────────────────────────
 
 @router.put("/me/display-name", response_model=UserResponse)
-async def update_display_name(
+def update_display_name(
     req: DisplayNameUpdate,
     current_user: dict = Depends(get_current_user),
 ):

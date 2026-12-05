@@ -23,14 +23,14 @@ router = APIRouter()
 # ── API 키 CRUD (관리자 전용) ─────────────────────────────────────────────────
 
 @router.get("", response_model=list[ApiKeyResponse])
-async def list_api_keys(admin: dict = Depends(require_admin)):
+def list_api_keys(admin: dict = Depends(require_admin)):
     """모든 API 키 목록 조회. 관리자 전용."""
     store = get_api_key_store()
     return store.list_keys()
 
 
 @router.post("", response_model=ApiKeyCreateResponse, status_code=201)
-async def create_api_key(req: ApiKeyCreate, admin: dict = Depends(require_admin)):
+def create_api_key(req: ApiKeyCreate, admin: dict = Depends(require_admin)):
     """새 API 키 생성. 평문 키는 이 응답에서만 반환됩니다. 관리자 전용."""
     store = get_api_key_store()
     result = store.create_key(req)
@@ -39,7 +39,7 @@ async def create_api_key(req: ApiKeyCreate, admin: dict = Depends(require_admin)
 
 
 @router.get("/{key_id}", response_model=ApiKeyResponse)
-async def get_api_key(key_id: str, admin: dict = Depends(require_admin)):
+def get_api_key(key_id: str, admin: dict = Depends(require_admin)):
     """특정 API 키 정보 조회. 관리자 전용."""
     store = get_api_key_store()
     result = store.get_key(key_id)
@@ -49,7 +49,7 @@ async def get_api_key(key_id: str, admin: dict = Depends(require_admin)):
 
 
 @router.post("/{key_id}/rotate", response_model=ApiKeyCreateResponse)
-async def rotate_api_key(key_id: str, admin: dict = Depends(require_admin)):
+def rotate_api_key(key_id: str, admin: dict = Depends(require_admin)):
     """API 키 회전. 기존 키를 비활성화하고 새 키를 발급합니다. 관리자 전용."""
     store = get_api_key_store()
     result = store.rotate_key(key_id)
@@ -60,7 +60,7 @@ async def rotate_api_key(key_id: str, admin: dict = Depends(require_admin)):
 
 
 @router.post("/{key_id}/deactivate", response_model=ApiKeyResponse)
-async def deactivate_api_key(key_id: str, admin: dict = Depends(require_admin)):
+def deactivate_api_key(key_id: str, admin: dict = Depends(require_admin)):
     """API 키 비활성화. 관리자 전용."""
     store = get_api_key_store()
     if not store.deactivate_key(key_id):
@@ -71,7 +71,7 @@ async def deactivate_api_key(key_id: str, admin: dict = Depends(require_admin)):
 
 
 @router.delete("/{key_id}")
-async def delete_api_key(key_id: str, admin: dict = Depends(require_admin)):
+def delete_api_key(key_id: str, admin: dict = Depends(require_admin)):
     """API 키 완전 삭제. 관리자 전용."""
     store = get_api_key_store()
     if not store.delete_key(key_id):

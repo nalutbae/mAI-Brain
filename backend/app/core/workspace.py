@@ -12,7 +12,9 @@
 - 임베딩 차원이 바뀌는 등 복사가 실패하면 워크스페이스 컬렉션을 다시 만듭니다.
 """
 
+import functools
 import json
+import threading
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -21,6 +23,7 @@ from typing import Optional
 
 from app.config import get_settings
 from app.models.workspace import Workspace, WorkspaceCreate, WorkspaceUpdate, DATA_DIR
+from app.utils.fileio import atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +32,22 @@ class WorkspaceSyncError(RuntimeError):
     """워크스페이스 컬렉션 벡터 동기화 실패"""
 
 
+def _locked(method):
+    """요청 스레드와 인덱싱 스레드가 동시에 고치지 않도록 저장소 잠금을 건다."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class WorkspaceStore:
     """JSON 파일 기반 워크스페이스 영속 저장소"""
 
     def __init__(self, data_dir: Path = DATA_DIR):
+        self._lock = threading.RLock()
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._workspaces: dict[str, Workspace] = {}
@@ -64,8 +79,8 @@ class WorkspaceStore:
     def _save(self):
         """워크스페이스 데이터를 디스크에 저장"""
         data_file = self.data_dir / "workspaces.json"
-        raw = {k: v.model_dump() for k, v in self._workspaces.items()}
-        data_file.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        raw = {k: v.model_dump() for k, v in list(self._workspaces.items())}
+        atomic_write_json(data_file, raw)
 
     def list_workspaces(self) -> list[Workspace]:
         return list(self._workspaces.values())
@@ -90,6 +105,7 @@ class WorkspaceStore:
             self._save()
         return default
 
+    @_locked
     def create_workspace(self, data: WorkspaceCreate) -> Workspace:
         workspace_id = str(uuid.uuid4())[:8]
         collection_name = f"ws_{workspace_id}"
@@ -109,6 +125,7 @@ class WorkspaceStore:
                      workspace_id, data.name, collection_name)
         return workspace
 
+    @_locked
     def update_workspace(self, workspace_id: str, data: WorkspaceUpdate) -> Optional[Workspace]:
         workspace = self._workspaces.get(workspace_id)
         if not workspace:
@@ -120,6 +137,7 @@ class WorkspaceStore:
         self._save()
         return workspace
 
+    @_locked
     def delete_workspace(self, workspace_id: str) -> bool:
         """워크스페이스 삭제. 기본 워크스페이스는 삭제 불가."""
         if workspace_id == "default":
@@ -134,6 +152,7 @@ class WorkspaceStore:
         logger.info("워크스페이스 삭제: id=%s", workspace_id)
         return True
 
+    @_locked
     def assign_documents(self, workspace_id: str, document_ids: list[str]) -> Optional[Workspace]:
         """워크스페이스에 문서 할당 후 벡터를 워크스페이스 컬렉션으로 복사.
 
@@ -151,6 +170,7 @@ class WorkspaceStore:
         self._copy_documents(workspace, document_ids)
         return workspace
 
+    @_locked
     def unassign_documents(self, workspace_id: str, document_ids: list[str]) -> Optional[Workspace]:
         """워크스페이스에서 문서 해제 후 워크스페이스 컬렉션에서 벡터 삭제.
 
@@ -227,6 +247,7 @@ class WorkspaceStore:
         logger.info("워크스페이스 %s 컬렉션 재구성: 포인트 %d개", workspace.id, total)
         return total
 
+    @_locked
     def sync_workspace(self, workspace_id: str) -> Optional[int]:
         """워크스페이스 컬렉션을 할당 문서 기준으로 다시 만든다. 복사된 포인트 수 반환.
 
@@ -245,6 +266,7 @@ class WorkspaceStore:
         except Exception as e:
             raise WorkspaceSyncError(f"동기화 실패: {e}") from e
 
+    @_locked
     def on_document_indexed(self, document_id: str) -> None:
         """문서가 (재)인덱싱된 뒤 그 문서를 가진 워크스페이스에 다시 복사."""
         for workspace in self._workspaces.values():
@@ -256,6 +278,7 @@ class WorkspaceStore:
                         "워크스페이스 %s에 문서 %s 복사 실패: %s", workspace.id, document_id, e
                     )
 
+    @_locked
     def on_document_deleted(self, document_id: str) -> None:
         """문서가 삭제된 뒤 모든 워크스페이스에서 제거."""
         changed = False

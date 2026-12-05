@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, HTTPException, Query
 
 from qdrant_client.models import Filter, FieldCondition, MatchValue
@@ -71,13 +72,23 @@ async def extract_knowledge_graph(request: ExtractionRequest):
             detail="document_id 또는 source 중 하나를 지정하세요.",
         )
 
-    points, _ = qdrant_client.scroll(
-        collection_name=collection_name,
-        scroll_filter=Filter(must=filter_must),
-        limit=200,
-        with_payload=True,
-        with_vectors=False,
-    )
+    def _scroll_all():
+        # 청크가 많은 문서도 모두 가져오도록 페이지 단위로 읽는다
+        collected, offset = [], None
+        while True:
+            page, offset = qdrant_client.scroll(
+                collection_name=collection_name,
+                scroll_filter=Filter(must=filter_must),
+                limit=256,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+            collected.extend(page)
+            if offset is None:
+                return collected
+
+    points = await run_in_threadpool(_scroll_all)
 
     if not points:
         raise HTTPException(status_code=404, detail="해당 문서의 청크를 찾을 수 없습니다.")
@@ -97,7 +108,8 @@ async def extract_knowledge_graph(request: ExtractionRequest):
 
     # 엔티티 추출
     extractor = KGExtractor()
-    result = extractor.extract_from_document(
+    result = await run_in_threadpool(
+        extractor.extract_from_document,
         chunks=chunks,
         document_id=document_id,
         document_name=document_name,
@@ -115,7 +127,7 @@ async def extract_knowledge_graph(request: ExtractionRequest):
 
 
 @router.get("/graph", response_model=GraphData)
-async def get_knowledge_graph(
+def get_knowledge_graph(
     document_id: Optional[str] = Query(None, description="특정 문서 ID로 필터링"),
     entity_types: Optional[str] = Query(None, description="엔티티 타입 필터 (쉼표 구분)"),
     limit: int = Query(200, description="최대 노드 수"),
@@ -142,7 +154,7 @@ async def get_knowledge_graph(
 
 
 @router.get("/entity/{entity_id}")
-async def get_entity(entity_id: str):
+def get_entity(entity_id: str):
     """특정 엔티티의 상세 정보를 조회합니다."""
     qdrant_client, _ = _get_qdrant_client()
 
@@ -153,7 +165,7 @@ async def get_entity(entity_id: str):
 
 
 @router.get("/search")
-async def search_knowledge_entities(
+def search_knowledge_entities(
     query: str = Query(..., description="검색어"),
     entity_types: Optional[str] = Query(None, description="엔티티 타입 필터 (쉼표 구분)"),
     limit: int = Query(20, description="최대 결과 수"),
@@ -179,7 +191,7 @@ async def search_knowledge_entities(
 
 
 @router.get("/stats")
-async def get_kg_stats():
+def get_kg_stats():
     """지식 그래프 통계를 조회합니다."""
     qdrant_client, _ = _get_qdrant_client()
 
@@ -221,7 +233,7 @@ async def get_kg_stats():
 
 
 @router.delete("/document/{document_id}")
-async def delete_document_kg(document_id: str):
+def delete_document_kg(document_id: str):
     """특정 문서의 지식 그래프 데이터를 삭제합니다."""
     qdrant_client, _ = _get_qdrant_client()
 

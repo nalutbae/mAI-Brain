@@ -69,7 +69,7 @@ async def v1_chat(
 
 
 @router.get("/modes")
-async def v1_modes():
+def v1_modes():
     """사용 가능한 채팅 모드 목록."""
     return {
         "modes": [

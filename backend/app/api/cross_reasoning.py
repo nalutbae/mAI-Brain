@@ -34,7 +34,7 @@ router = APIRouter()
 
 
 @router.post("/analyze", response_model=CrossReasoningResponse)
-async def analyze_cross_reasoning(request: CrossReasoningRequest):
+def analyze_cross_reasoning(request: CrossReasoningRequest):
     """교차 문서 추론 분석 실행.
 
     전체 파이프라인:
@@ -88,7 +88,7 @@ async def analyze_cross_reasoning(request: CrossReasoningRequest):
 
 
 @router.post("/decompose", response_model=list)
-async def decompose_query(query: str):
+def decompose_query(query: str):
     """질문 분해만 수행 (디버그/테스트용).
 
     Args:
@@ -117,7 +117,7 @@ async def decompose_query(query: str):
 
 
 @router.post("/detect")
-async def detect_conflicts(query: str):
+def detect_conflicts(query: str):
     """모순/일치 탐지만 수행 (디버그/테스트용).
 
     주어진 질문으로 검색 후 모순/일치를 탐지합니다.

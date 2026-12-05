@@ -12,6 +12,7 @@ import logging
 
 from app.models.service_chat import ServiceChatConfig
 from app.models.workspace import DATA_DIR
+from app.utils.fileio import atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -67,10 +68,7 @@ class ServiceChatConfigStore:
         """설정을 디스크에 저장."""
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         raw = self._config.model_dump(exclude_none=True)
-        self.config_path.write_text(
-            json.dumps(raw, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        atomic_write_json(self.config_path, raw)
 
     def get_config(self) -> ServiceChatConfig:
         """현재 설정 반환 (매번 디스크에서 리로드)."""

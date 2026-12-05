@@ -16,9 +16,12 @@
 
 from __future__ import annotations
 
-import re
+import json
 import logging
+import re
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from app.models.chunking import (
@@ -29,6 +32,7 @@ from app.models.chunking import (
     ChunkingProfileUpdate,
     ChunkingStrategy,
 )
+from app.utils.fileio import atomic_write_json
 from app.ingestion.chunker import Chunk, chunk_text
 
 logger = logging.getLogger(__name__)
@@ -92,7 +96,7 @@ def _create_builtin_profiles() -> list[ChunkingProfile]:
 
 
 # ---------------------------------------------------------------------------
-# 프로파일 저장소 (인메모리, P1에서 영속화)
+# 프로파일 저장소 (backend/data/chunking_profiles.json에 영속화)
 # ---------------------------------------------------------------------------
 
 class ProfileStore:
@@ -102,10 +106,36 @@ class ProfileStore:
     커스텀 프로파일은 CRUD가 가능합니다.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, path: Optional[Path] = None) -> None:
         self._profiles: dict[str, ChunkingProfile] = {}
         for p in _create_builtin_profiles():
             self._profiles[p.id] = p
+        self._path = path
+        self._load()
+
+    def _load(self) -> None:
+        """저장된 커스텀 프로파일과 기본 프로파일 선택을 불러온다."""
+        if self._path is None or not self._path.exists():
+            return
+        try:
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
+            for item in raw.get("profiles", []):
+                profile = ChunkingProfile(**item)
+                if not profile.id.startswith("builtin_"):
+                    self._profiles[profile.id] = profile
+            default_id = raw.get("default_id")
+            if default_id in self._profiles:
+                for p in self._profiles.values():
+                    p.is_default = p.id == default_id
+        except Exception as exc:
+            logger.error("청킹 프로파일 로드 실패 (%s): %s", self._path, exc)
+
+    def _save(self) -> None:
+        if self._path is None:
+            return
+        custom = [p.model_dump(mode="json") for p in list(self._profiles.values()) if not p.id.startswith("builtin_")]
+        default_id = next((p.id for p in self._profiles.values() if p.is_default), None)
+        atomic_write_json(self._path, {"profiles": custom, "default_id": default_id})
 
     def list_profiles(self) -> list[ChunkingProfile]:
         """모든 프로파일 목록 반환."""
@@ -152,7 +182,7 @@ class ProfileStore:
 
         now = datetime.now(timezone.utc).isoformat()
         profile = ChunkingProfile(
-            id=f"profile_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}",
+            id=f"profile_{uuid.uuid4().hex[:12]}",
             name=data.name,
             description=data.description,
             strategy=data.strategy,
@@ -165,6 +195,7 @@ class ProfileStore:
             created_at=now,
         )
         self._profiles[profile.id] = profile
+        self._save()
         logger.info("프로파일 생성: %s (id=%s, strategy=%s)", profile.name, profile.id, profile.strategy)
         return profile
 
@@ -201,6 +232,7 @@ class ProfileStore:
         for key, value in update_data.items():
             setattr(profile, key, value)
 
+        self._save()
         logger.info("프로파일 수정: %s (id=%s)", profile.name, profile.id)
         return profile
 
@@ -229,6 +261,7 @@ class ProfileStore:
             raise ValueError("기본 프로파일은 삭제할 수 없습니다. 다른 프로파일을 먼저 기본으로 설정하세요.")
 
         del self._profiles[profile_id]
+        self._save()
         logger.info("프로파일 삭제: %s (id=%s)", profile.name, profile_id)
         return True
 
@@ -251,6 +284,7 @@ class ProfileStore:
 
         # 새 기본 설정
         profile.is_default = True
+        self._save()
         logger.info("기본 프로파일 변경: %s (id=%s)", profile.name, profile_id)
         return profile
 
@@ -263,7 +297,9 @@ def get_profile_store() -> ProfileStore:
     """ProfileStore 싱글톤 반환."""
     global _store
     if _store is None:
-        _store = ProfileStore()
+        from app.models.workspace import DATA_DIR
+
+        _store = ProfileStore(path=DATA_DIR.parent / "chunking_profiles.json")
     return _store
 
 

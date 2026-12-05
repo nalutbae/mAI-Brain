@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.models.widget import WidgetConfig, WidgetConfigCreate, WidgetConfigUpdate
+from app.utils.fileio import atomic_write_json
 
 # ── 데이터 디렉토리 ──────────────────────────────────────────────────────
 
@@ -36,11 +37,8 @@ class WidgetStore:
     def _save(self):
         """위젯 설정을 디스크에 저장"""
         data_file = self.data_dir / "widgets.json"
-        raw = {k: v.model_dump() for k, v in self._widgets.items()}
-        data_file.write_text(
-            json.dumps(raw, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        raw = {k: v.model_dump() for k, v in list(self._widgets.items())}
+        atomic_write_json(data_file, raw)
 
     def list_widgets(self) -> list[WidgetConfig]:
         return list(self._widgets.values())
