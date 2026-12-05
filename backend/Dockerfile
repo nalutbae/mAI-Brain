@@ -8,7 +8,7 @@
 
 ARG PYTHON_VERSION=3.11
 
-FROM ghcr.io/astral-sh/uv:0.11.16 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 # ── 빌드 스테이지: 의존성 설치 ──────────────────────────────────────────────
 FROM python:${PYTHON_VERSION}-slim AS builder
