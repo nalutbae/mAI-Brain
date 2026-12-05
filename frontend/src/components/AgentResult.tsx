@@ -197,8 +197,14 @@ function FileDisplay({ data }: { data: Record<string, unknown> }) {
       <p className="text-green-700 dark:text-green-300">
         ✅ {String(data.message || "파일 저장 완료")}
       </p>
-      {typeof data.file_path === "string" && data.file_path.length > 0 && (
-        <p className="text-xs text-gray-500 mt-1 font-mono">{String(data.file_path)}</p>
+      {typeof data.download_url === "string" && data.download_url.length > 0 && (
+        <a
+          href={`${process.env.NEXT_PUBLIC_API_URL ?? ""}${data.download_url}`}
+          className="text-xs text-blue-600 dark:text-blue-400 mt-1 font-mono underline"
+          download
+        >
+          {String(data.filename || "다운로드")}
+        </a>
       )}
     </div>
   );

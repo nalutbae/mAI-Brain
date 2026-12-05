@@ -590,11 +590,12 @@ cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
 
 ```
 chatbot_sdk/
-  maibot-sdk.js          ← 독립 실행형 SDK (프레임워크 의존성 없음)
+  README.md              ← 이 문서
 
 frontend/public/sdk/
-  maibot-sdk.js          ← 정적 서빙용 복사본 (/sdk/maibot-sdk.js)
+  maibot-sdk.js          ← SDK 원본 (프레임워크 의존성 없음, /sdk/maibot-sdk.js 로 서빙)
 
 backend/data/
-  service_chat_config.json  ← 챗봇 설정 파일 (운영자 편집)
+  service_chat_config.example.json  ← 저장소에 포함된 기본 설정
+  service_chat_config.json          ← 실행 중 사용하는 설정 (첫 실행 때 예시에서 생성, git 추적 안 함)
 ```

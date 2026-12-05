@@ -106,3 +106,30 @@ def test_safe_filename(raw, expected):
     from app.api.documents import _safe_filename
 
     assert _safe_filename(raw) == expected
+
+
+def test_agent_file_download_is_confined(client, tmp_path, monkeypatch):
+    from app.api import agent_files
+
+    export_dir = tmp_path / "exports"
+    export_dir.mkdir()
+    (export_dir / "report.md").write_text("ok")
+    (tmp_path / "secret.txt").write_text("nope")
+    monkeypatch.setattr(agent_files.agent_tools, "SAVE_DIR", str(export_dir))
+
+    assert client.get("/api/agent/files/report.md").status_code == 401
+
+    _login(client, "admin", "test-admin-pass")
+    res = client.get("/api/agent/files/report.md")
+    assert res.status_code == 200 and res.text == "ok"
+    assert client.get("/api/agent/files/..%2Fsecret.txt").status_code == 404
+
+
+def test_save_file_tool_stays_in_export_dir(tmp_path, monkeypatch):
+    from app.core.agent_tools import tools
+
+    monkeypatch.setattr(tools, "SAVE_DIR", str(tmp_path / "exports"))
+    for requested in ["../../etc/cron.d/evil", "/tmp/x.sh", "notes.md", "..\\..\\a.py"]:
+        path = tools._resolve_export_path(requested)
+        assert path.parent == (tmp_path / "exports").resolve()
+        assert path.suffix in {".txt", ".md", ".json", ".csv"}

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import logging
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -228,6 +231,30 @@ class GenerateChartTool(BaseAgentTool):
 # SaveFileTool
 # --------------------------------------------------------------------------- #
 
+# 에이전트 내보내기 파일 저장 위치. LLM이 지정한 경로와 관계없이 이 디렉토리 안에만 쓴다.
+SAVE_DIR = os.environ.get(
+    "AGENT_SAVE_DIR",
+    str(Path(__file__).resolve().parent.parent.parent.parent / "data" / "agent_exports"),
+)
+_ALLOWED_EXPORT_EXTS = {".txt", ".md", ".json", ".csv"}
+
+
+def _resolve_export_path(requested: str) -> Path:
+    """LLM이 준 파일 경로에서 파일 이름만 취해 SAVE_DIR 안의 안전한 경로를 만든다."""
+    base_dir = Path(SAVE_DIR).resolve()
+    base_dir.mkdir(parents=True, exist_ok=True)
+
+    name = str(requested).replace("\\", "/").split("/")[-1].replace("\x00", "").strip().lstrip(".")
+    stem, ext = os.path.splitext(name)
+    stem = stem or "export"
+    if ext.lower() not in _ALLOWED_EXPORT_EXTS:
+        ext = ".txt"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    target = (base_dir / f"{stem}_{timestamp}{ext}").resolve()
+    if target.parent != base_dir:
+        raise ValueError(f"잘못된 파일 이름: {requested}")
+    return target
+
 class SaveFileTool(BaseAgentTool):
     """파일 저장 도구."""
 
@@ -235,7 +262,7 @@ class SaveFileTool(BaseAgentTool):
     description = "내용을 파일로 저장합니다. content와 file_path 파라미터가 필요합니다."
     parameters = [
         ToolParameter(name="content", type="string", description="저장할 내용", required=True),
-        ToolParameter(name="file_path", type="string", description="저장할 파일 경로", required=True),
+        ToolParameter(name="file_path", type="string", description="저장할 파일 이름 (예: report.md). 디렉토리는 무시됩니다.", required=True),
     ]
     display_type = "file"
 
@@ -258,17 +285,16 @@ class SaveFileTool(BaseAgentTool):
             )
 
         try:
-            from pathlib import Path
-
-            path = Path(file_path)
-            path.parent.mkdir(parents=True, exist_ok=True)
+            path = _resolve_export_path(file_path)
             path.write_text(content, encoding="utf-8")
+            download_url = f"/api/agent/files/{path.name}"
 
             return ToolResult(
                 tool_name=self.name,
                 success=True,
                 data={
-                    "file_path": str(path.absolute()),
+                    "filename": path.name,
+                    "download_url": download_url,
                     "file_size": len(content),
                     "message": f"파일이 저장되었습니다: {path.name}",
                 },
@@ -276,7 +302,8 @@ class SaveFileTool(BaseAgentTool):
                     type="file",
                     title="파일 저장 완료",
                     data={
-                        "file_path": str(path.absolute()),
+                        "filename": path.name,
+                        "download_url": download_url,
                         "file_size": len(content),
                     },
                 ),

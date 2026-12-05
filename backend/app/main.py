@@ -183,6 +183,10 @@ app.include_router(service_chat.router, prefix="/api/service-chat", tags=["servi
 from app.api import v1
 app.include_router(v1.router, prefix="/api/v1", tags=["v1"])
 
+# ── 에이전트 내보내기 파일 다운로드 ─────────────────────────────────────────
+from app.api import agent_files
+app.include_router(agent_files.router, prefix="/api/agent", dependencies=_LOGIN, tags=["agent"])
+
 # ── 지식 그래프 ──────────────────────────────────────────────────────────────
 from app.api import knowledge_graph
 app.include_router(knowledge_graph.router, prefix="/api", dependencies=_ADMIN_WRITES, tags=["knowledge-graph"])
