@@ -1,4 +1,4 @@
-"""조선어 청킹 모듈 - 텍스트를 조선어 문장 기준으로 분할하여 청크 생성"""
+"""청킹 모듈 - 텍스트를 문장 기준으로 분할하여 청크 생성"""
 
 from typing import List
 from dataclasses import dataclass
@@ -13,7 +13,7 @@ class Chunk:
 
 def chunk_text(text: str, metadata: dict, chunk_size: int = 700, chunk_overlap: int = 150) -> List[Chunk]:
     """
-    텍스트를 조선어 문장 기준으로 청킹합니다.
+    텍스트를 문장 기준으로 청킹합니다.
     문장 단위로 분할한 후, chunk_size가 될 때까지 문장을 누적합니다.
 
     Args:
@@ -25,8 +25,8 @@ def chunk_text(text: str, metadata: dict, chunk_size: int = 700, chunk_overlap: 
     Returns:
         List[Chunk]: 청크 목록
     """
-    # 조선어 문장 분할 수행
-    sentences = _split_choson_sentences(text)
+    # 문장 분할
+    sentences = _split_sentences(text)
 
     # 문장 단위로 청킹
     chunks_text = _chunk_by_sentences(sentences, chunk_size, chunk_overlap)
@@ -148,19 +148,7 @@ def _get_overlap_sentences(sentences: List[str], overlap_size: int) -> List[str]
     return list(reversed(overlap_sentences))
 
 
-def _split_choson_sentences(text: str) -> List[str]:
-    """
-    조선어 종결어미 기반으로 문장을 분할합니다.
-
-    조선어 종결어미 패턴:
-    - 다$ (평서문)
-    - 합니다$ (정중체)
-    - 하였다$ (과거 평서문)
-    - 한다$ (구어체)
-    - 하자$ (청유형)
-    - 합시다$ (정중 청유형)
-    - 것이다$ (사실 강조)
-    - 바이다$ (정의형)
-    """
-    from app.utils.text import split_choson_sentences
-    return split_choson_sentences(text)
+def _split_sentences(text: str) -> List[str]:
+    """문장 단위로 분할합니다 (app.utils.text.split_sentences)."""
+    from app.utils.text import split_sentences
+    return split_sentences(text)

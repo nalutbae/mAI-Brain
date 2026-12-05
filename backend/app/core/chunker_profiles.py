@@ -436,9 +436,9 @@ def _split_large_text(text: str, max_size: int, overlap: int) -> list[str]:
     Returns:
         분할된 텍스트 목록
     """
-    from app.utils.text import split_choson_sentences
+    from app.utils.text import split_sentences
 
-    sentences = split_choson_sentences(text)
+    sentences = split_sentences(text)
 
     chunks: list[str] = []
     current = ""
@@ -579,12 +579,12 @@ def _chunk_by_sentences(
 ) -> list[Chunk]:
     """문장 단위 청킹.
 
-    조선어 문장 분할기를 사용하여 문장 단위로 청킹합니다.
+    언어 공통 문장 분할기(app.utils.text)로 문장 단위로 청킹합니다.
     오버랩 없이 문장 단위로 누적합니다.
     """
-    from app.utils.text import split_choson_sentences
+    from app.utils.text import split_sentences
 
-    sentences = split_choson_sentences(text)
+    sentences = split_sentences(text)
 
     raw_chunks = []
     current_text = ""
