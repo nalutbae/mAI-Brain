@@ -193,7 +193,7 @@ def hybrid_search(
 
     # 1. 질문 임베딩 생성
     embedding_provider = get_embedding_provider()
-    embedding_result: EmbeddingResult = embedding_provider.encode([query])
+    embedding_result: EmbeddingResult = embedding_provider.encode_queries([query])
 
     if not embedding_result.dense:
         logger.warning("임베딩 결과 없음 — 빈 검색 결과 반환")
@@ -223,10 +223,11 @@ def hybrid_search(
             "워크스페이스 컬렉션 결과 없음: %s → 기본 컬렉션에서 검색 후 필터링",
             collection_name,
         )
+        # 결과를 걸러내야 하므로 넉넉히 가져온다 (워크스페이스 문서가 전체의 일부일 때 대비)
         results = _vdb.search(
             query_dense=query_dense,
             query_sparse=query_sparse,
-            limit=initial_k,
+            limit=min(initial_k * 10, 300),
             collection_name=None,  # 기본 컬렉션
         )
         fallback_to_default = True

@@ -15,6 +15,7 @@ from qdrant_client.models import (
     Distance,
     FieldCondition,
     Filter,
+    MatchAny,
     MatchValue,
     PointStruct,
     PayloadSchemaType,
@@ -240,7 +241,7 @@ def get_graph_data(
         )
     if entity_types:
         entity_filter_conditions.append(
-            FieldCondition(key="type", match=MatchValue(value=[t.value for t in entity_types]))
+            FieldCondition(key="type", match=MatchAny(any=[t.value for t in entity_types]))
         )
 
     entity_filter = Filter(must=entity_filter_conditions) if entity_filter_conditions else None
@@ -400,7 +401,7 @@ def search_entities(
     ensure_kg_collections(qdrant_client)
 
     # 쿼리 임베딩
-    query_embed = embedding_provider.encode([query])
+    query_embed = embedding_provider.encode_queries([query])
     query_vector = query_embed.dense[0] if hasattr(query_embed, "dense") else query_embed[0]
     query_vector = query_vector.tolist() if hasattr(query_vector, "tolist") else list(query_vector)
 
@@ -408,7 +409,7 @@ def search_entities(
     filter_conditions = []
     if entity_types:
         filter_conditions.append(
-            FieldCondition(key="type", match=MatchValue(value=[t.value for t in entity_types]))
+            FieldCondition(key="type", match=MatchAny(any=[t.value for t in entity_types]))
         )
 
     # 시맨틱 검색

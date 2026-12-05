@@ -66,8 +66,12 @@ class EmbeddingProvider(ABC):
 
     @abstractmethod
     def encode(self, texts: list[str]) -> EmbeddingResult:
-        """텍스트 리스트 → dense + sparse 임베딩 결과."""
+        """텍스트 리스트 → dense + sparse 임베딩 결과 (문서용)."""
         ...
+
+    def encode_queries(self, texts: list[str]) -> EmbeddingResult:
+        """검색 질의 임베딩. 질의·문서를 구분하는 모델(Cohere 등)은 재정의한다."""
+        return self.encode(texts)
 
 
 # ---------------------------------------------------------------------------
@@ -327,6 +331,12 @@ class CohereEmbedding(EmbeddingProvider):
         logger.info("CohereEmbedding 초기화: model=%s, dim=%d", self._model, self._dim)
 
     def encode(self, texts: list[str]) -> EmbeddingResult:
+        return self._embed(texts, input_type="search_document")
+
+    def encode_queries(self, texts: list[str]) -> EmbeddingResult:
+        return self._embed(texts, input_type="search_query")
+
+    def _embed(self, texts: list[str], input_type: str) -> EmbeddingResult:
         if not texts:
             return EmbeddingResult(dense=[], sparse=None)
 
@@ -343,7 +353,7 @@ class CohereEmbedding(EmbeddingProvider):
             response = self._client.embed(
                 texts=batch,
                 model=self._model,
-                input_type="search_document",
+                input_type=input_type,
                 embedding_types=["float"],
             )
 

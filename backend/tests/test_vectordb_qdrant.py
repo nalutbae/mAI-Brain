@@ -86,5 +86,8 @@ def test_copy_and_delete_by_document(vdb):
         # 원본 컬렉션은 그대로
         assert len(vdb.search(query_dense=[0.1] * DIM, limit=10)) == 3
         assert vdb.delete_by_document("doc-a.txt", "no_such_collection") == 0
+
+        chunks = vdb.get_document_chunks("doc-a.txt", limit=1)
+        assert [c["chunk_index"] for c in chunks] == [1]
     finally:
         vdb.delete_collection(ws)

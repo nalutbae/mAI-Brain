@@ -228,7 +228,8 @@ class RAGEvaluator:
 
         # 1. RAG 검색 실행
         search_result = hybrid_search(query=qa_pair.question, mode=chat_mode)
-        retrieved_sources = list({hit.source for hit in search_result.hits if hit.source})
+        # 순위를 유지한 채 중복 제거 (MRR 계산에 순서가 필요)
+        retrieved_sources = list(dict.fromkeys(hit.source for hit in search_result.hits if hit.source))
 
         # 2. LLM 답변 생성
         llm = get_llm_client()
@@ -348,13 +349,8 @@ class RAGEvaluator:
 
         try:
             llm = get_llm_client()
-            # 평가 프롬프트는 빈 컨텍스트로 전송 (프롬프트 자체에 컨텍스트 포함)
-            dummy_hit = type("obj", (object,), {"text": "", "source": "", "score": 0.0})()
-            response = llm.generate_answer(
-                query=eval_prompt,
-                contexts=[],
-                mode=ChatMode.FACT,
-            )
+            # 평가 프롬프트에 컨텍스트가 들어 있으므로 RAG 프롬프트 없이 보낸다
+            response = llm.complete_prompt(eval_prompt, max_tokens=256)
             return self._parse_eval_response(response)
         except Exception as exc:
             logger.error("LLM 평가 실패: %s", exc)

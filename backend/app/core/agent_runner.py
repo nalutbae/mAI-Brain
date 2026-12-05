@@ -113,11 +113,7 @@ async def run_agent(
     for step_idx in range(MAX_TOOL_CALLS):
         # LLM 호출
         try:
-            response_text = llm._call_ollama_cloud(messages, max_tokens=2048)
-            if response_text is None:
-                response_text = llm._call_deepseek(messages, max_tokens=2048)
-            if response_text is None:
-                raise RuntimeError("모든 LLM 제공자 호출 실패")
+            response_text = llm.complete(messages, max_tokens=2048)
         except Exception as exc:
             logger.error("에이전트 LLM 호출 오류: %s", exc, exc_info=True)
             return AgentResponse(
@@ -232,15 +228,10 @@ async def run_agent(
     )
 
     try:
-        final_answer = llm._call_ollama_cloud(
+        final_answer = llm.complete(
             [{"role": "system", "content": final_prompt}, {"role": "user", "content": query}],
             max_tokens=2048,
         )
-        if final_answer is None:
-            final_answer = llm._call_deepseek(
-                [{"role": "system", "content": final_prompt}, {"role": "user", "content": query}],
-                max_tokens=2048,
-            )
     except Exception as exc:
         final_answer = f"에이전트 모드 종합 응답 생성 오류: {exc}"
 

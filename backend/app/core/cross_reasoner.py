@@ -286,11 +286,7 @@ class CrossReasoner:
         prompt = SUBQUERY_GENERATION_PROMPT.format(query=query)
 
         try:
-            response = self.llm.generate_answer(
-                query=prompt,
-                contexts=[],
-                mode=ChatMode.FACT,
-            )
+            response = self.llm.complete_prompt(prompt)
             return self._parse_sub_queries(response)
         except Exception as exc:
             logger.warning("질문 분해 LLM 호출 실패, 폴백: %s", exc)
@@ -413,11 +409,7 @@ class CrossReasoner:
         )
 
         try:
-            response = self.llm.generate_answer(
-                query=prompt,
-                contexts=[],
-                mode=ChatMode.FACT,
-            )
+            response = self.llm.complete_prompt(prompt)
             return self._parse_conflicts(response)
         except Exception as exc:
             logger.error("모순 탐지 LLM 호출 실패: %s", exc)

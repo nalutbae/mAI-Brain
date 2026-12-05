@@ -196,8 +196,39 @@ def get_system_prompt_text(
     return DEFAULT_MODE_INSTRUCTIONS.get(mode, DEFAULT_SYSTEM_PROMPT)
 
 
+# 이전 버전들이 system_prompts.json에 써 둔 기본 글로벌 프롬프트의 SHA-256.
+# 사용자가 고치지 않은 옛 기본값("항상 한국어로 답하라" 포함)은 현재 기본값으로 대체한다.
+_LEGACY_DEFAULT_SYSTEM_PROMPT_HASHES = frozenset({
+    "ca2550c010af8aa3e6b30658f2f3cec8e165477ea18223896ec61248ada6b41a",
+    "b47fd0f64a2899950a22b0217063d726d88b0febf1bcf0a11f1391279f850b61",
+})
+
+
 def get_base_system_prompt(workspace_id: Optional[str] = None) -> str:
-    """베이스 시스템 프롬프트 (모드 지시사항 앞에 추가)."""
+    """베이스 시스템 프롬프트 (모드 지시사항 앞에 추가).
+
+    관리 화면에서 고친 글로벌 프롬프트(default-system)가 있으면 그것을 쓴다.
+    """
+    try:
+        import hashlib
+
+        from app.core.system_prompt import get_system_prompt_store, render_prompt
+
+        store = get_system_prompt_store()
+        stored = store.get_prompt("default-system")
+        edited = (
+            stored is not None
+            and stored.prompt_text.strip()
+            and stored.prompt_text != DEFAULT_SYSTEM_PROMPT
+            and hashlib.sha256(stored.prompt_text.encode()).hexdigest()
+            not in _LEGACY_DEFAULT_SYSTEM_PROMPT_HASHES
+        )
+        if edited:
+            context = store.build_context(workspace_id=workspace_id, mode="")
+            rendered, _, _ = render_prompt(stored.prompt_text, context)
+            return rendered
+    except Exception as exc:
+        logger.warning("글로벌 시스템 프롬프트 로드 실패, 기본값 사용: %s", exc)
     return DEFAULT_SYSTEM_PROMPT
 
 
@@ -276,15 +307,24 @@ class LLMClient:
 
         # 추론 모드는 더 긴 응답이 필요하므로 max_tokens 상향
         max_tokens = 3072 if mode == ChatMode.REASONING else 2048
+        return self.complete(messages, max_tokens=max_tokens)
 
-        # 프로바이더 체인 순서대로 시도
+    def complete(
+        self,
+        messages: list[dict[str, str]],
+        max_tokens: int = 2048,
+    ) -> str:
+        """RAG 프롬프트 없이 메시지를 그대로 LLM에 보낸다 (요약, 평가, 분해 등 내부 작업용).
+
+        프로바이더 체인 순서대로 시도하고, 모두 실패하면 RuntimeError.
+        """
         chain = self._get_provider_chain()
         last_error = None
 
         for provider_config in chain:
             try:
                 answer = self._call_provider(provider_config, messages, max_tokens)
-                if answer is not None:
+                if answer:
                     logger.info(
                         "LLM 응답 성공: provider=%s, model=%s (%d자)",
                         provider_config.provider.value,
@@ -304,6 +344,14 @@ class LLMClient:
         if last_error:
             err_msg += f": {last_error}"
         raise RuntimeError(err_msg)
+
+    def complete_prompt(self, prompt: str, system: Optional[str] = None, max_tokens: int = 2048) -> str:
+        """단일 프롬프트용 complete 편의 함수."""
+        messages: list[dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        return self.complete(messages, max_tokens=max_tokens)
 
     # ------------------------------------------------------------------- #
     # 프로바이더 호출 라우팅

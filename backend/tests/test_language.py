@@ -63,3 +63,24 @@ def test_default_prompts_do_not_pin_korean():
     for text in texts:
         assert "한국어로" not in text
 
+
+
+def test_base_prompt_uses_edited_global_prompt(monkeypatch):
+    from app.core import llm
+    from app.core import system_prompt as sp
+
+    class _Stored:
+        prompt_text = "회사 규정만 근거로 답하라."
+
+    class _Store:
+        def get_prompt(self, pid):
+            return _Stored() if pid == "default-system" else None
+
+        def build_context(self, **kw):
+            return {}
+
+    monkeypatch.setattr(sp, "get_system_prompt_store", lambda: _Store())
+    assert llm.get_base_system_prompt() == "회사 규정만 근거로 답하라."
+
+    _Stored.prompt_text = llm.DEFAULT_SYSTEM_PROMPT
+    assert llm.get_base_system_prompt() == llm.DEFAULT_SYSTEM_PROMPT

@@ -428,12 +428,10 @@ class SessionStore:
             title = row["document_id"]
             try:
                 from app.core.vectordb import get_vector_db
-                vdb = get_vector_db()
-                docs = vdb.list_documents()
-                for doc in docs:
-                    if str(doc.get("document_id", "")) == row["document_id"] or doc.get("filename", "") == row["document_id"]:
-                        title = doc.get("filename", row["document_id"])
-                        break
+
+                chunks = get_vector_db().get_document_chunks(row["document_id"], limit=1)
+                if chunks:
+                    title = chunks[0].get("source", title)
             except Exception:
                 pass
 

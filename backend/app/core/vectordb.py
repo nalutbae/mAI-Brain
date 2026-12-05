@@ -135,6 +135,13 @@ class VectorDBProvider(ABC):
         ...
 
     @abstractmethod
+    def get_document_chunks(
+        self, document_id: str, limit: int = 3, collection_name: Optional[str] = None
+    ) -> list[dict[str, Any]]:
+        """문서의 청크 페이로드를 chunk_index 순으로 최대 limit개 반환 (벡터 제외)."""
+        ...
+
+    @abstractmethod
     def copy_document(
         self,
         document_id: str,
@@ -423,6 +430,21 @@ class QdrantVectorDB(VectorDBProvider):
             )
         return count
 
+    def get_document_chunks(
+        self, document_id: str, limit: int = 3, collection_name: Optional[str] = None
+    ) -> list[dict[str, Any]]:
+        name = self._collection(collection_name)
+        records, _ = self._client.scroll(
+            collection_name=name,
+            scroll_filter=self._document_filter(document_id),
+            limit=max(limit, 1) * 20,
+            with_payload=True,
+            with_vectors=False,
+        )
+        payloads = [r.payload or {} for r in records]
+        payloads.sort(key=lambda p: p.get("chunk_index") if p.get("chunk_index") is not None else 1 << 30)
+        return payloads[:limit]
+
     def copy_document(
         self,
         document_id: str,
@@ -694,6 +716,22 @@ class ChromaVectorDB(VectorDBProvider):
             return 0
         collection.delete(ids=results["ids"])
         return len(results["ids"])
+
+    def get_document_chunks(
+        self, document_id: str, limit: int = 3, collection_name: Optional[str] = None
+    ) -> list[dict[str, Any]]:
+        results = self._get_collection(collection_name).get(
+            where={"document_id": document_id},
+            limit=max(limit, 1) * 20,
+            include=["metadatas", "documents"],
+        )
+        payloads = []
+        for meta, text in zip(results.get("metadatas") or [], results.get("documents") or []):
+            payload = dict(meta or {})
+            payload["text"] = text
+            payloads.append(payload)
+        payloads.sort(key=lambda p: p.get("chunk_index") if p.get("chunk_index") is not None else 1 << 30)
+        return payloads[:limit]
 
     def copy_document(
         self,
@@ -1040,6 +1078,32 @@ class PGVectorDB(VectorDBProvider):
             count = cur.rowcount
             conn.commit()
             return count
+        finally:
+            conn.close()
+
+    def get_document_chunks(
+        self, document_id: str, limit: int = 3, collection_name: Optional[str] = None
+    ) -> list[dict[str, Any]]:
+        coll = self._coll(collection_name)
+        conn = self._get_sync_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                f"""SELECT document_id, source, text, chunk_index, page, payload
+                    FROM {coll} WHERE document_id = %s
+                    ORDER BY chunk_index NULLS LAST LIMIT %s;""",
+                (document_id, limit),
+            )
+            payloads = []
+            for row in cur.fetchall():
+                payload = dict(row[5] or {})
+                payload.update(document_id=row[0], source=row[1], text=row[2])
+                if row[3] is not None:
+                    payload["chunk_index"] = row[3]
+                if row[4] is not None:
+                    payload["page"] = row[4]
+                payloads.append(payload)
+            return payloads
         finally:
             conn.close()
 

@@ -12,7 +12,6 @@ from typing import Any
 import httpx
 
 from app.core.agent_tools.base import BaseAgentTool, ToolDisplay, ToolParameter, ToolResult
-from app.config import ChatMode
 
 logger = logging.getLogger(__name__)
 
@@ -122,10 +121,11 @@ class SummarizeDocumentTool(BaseAgentTool):
             from app.core.llm import get_llm_client
 
             llm = get_llm_client()
-            summary = llm.generate_answer(
-                query=f"다음 문서를 3-5문장으로 간결하게 요약해 주세요:\n\n{text}",
-                contexts=[],
-                mode=ChatMode.SUMMARY,
+            from app.core.language import language_rule
+
+            summary = llm.complete_prompt(
+                f"다음 문서를 3-5문장으로 간결하게 요약해 주세요. {language_rule()}\n\n{text}",
+                max_tokens=1024,
             )
 
             return ToolResult(

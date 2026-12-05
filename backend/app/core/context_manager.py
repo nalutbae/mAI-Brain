@@ -17,7 +17,6 @@ from typing import Optional
 
 from app.core.llm import get_llm_client
 from app.core.session_store import get_session_store
-from app.config import ChatMode
 
 logger = logging.getLogger(__name__)
 
@@ -125,14 +124,10 @@ class ContextManager:
             llm = get_llm_client()
             prompt = _SUMMARIZE_PROMPT.format(history=history_text)
 
-            # LLM 호출 — generate_answer를 활용하되 빈 컨텍스트로 전달
-            summary = llm.generate_answer(
-                query=prompt,
-                contexts=[],
-                mode=ChatMode.FACT,
-                chat_history=[
-                    {"role": "system", "content": "당신은 대화 요약 도우미입니다. 주어진 대화를 간결하고 정확하게 요약하십시오."},
-                ],
+            summary = llm.complete_prompt(
+                prompt,
+                system="당신은 대화 요약 도우미입니다. 주어진 대화를 간결하고 정확하게 요약하십시오.",
+                max_tokens=1024,
             )
 
             if not summary:
@@ -252,29 +247,26 @@ class ContextManager:
         pinned_docs = self.get_pinned_documents(session_id)
         pinned_contexts = []
 
-        # 고정 문서의 청크를 검색하여 컨텍스트에 포함
+        # 고정 문서의 앞부분 청크를 그대로 컨텍스트에 포함 (문서당 최대 3개)
         if pinned_docs:
             try:
-                from app.core.search import hybrid_search as _hybrid_search
+                from app.core.vectordb import get_vector_db
+                from app.models.chat import SearchHit as _Hit
 
+                vdb = get_vector_db()
                 for doc in pinned_docs:
                     doc_id = doc["document_id"]
-                    # 고정 문서 검색 — document_id를 쿼리로 활용
-                    # 빈 쿼리로 검색할 수 없으므로 document_id를 키워드로 사용
                     try:
-                        search_result = _hybrid_search(
-                            query=doc_id,
-                            mode=ChatMode.FACT,
-                            session_id=session_id,
-                        )
-                        if search_result and search_result.hits:
-                            # 최대 3개 청크만 포함
-                            pinned_contexts.extend(search_result.hits[:3])
+                        for payload in vdb.get_document_chunks(doc_id, limit=3):
+                            pinned_contexts.append(_Hit(
+                                text=payload.get("text", ""),
+                                source=payload.get("source", doc_id),
+                                score=1.0,
+                                chunk_index=payload.get("chunk_index"),
+                                page=payload.get("page"),
+                            ))
                     except Exception as exc:
-                        logger.warning(
-                            "고정 문서 검색 실패: document_id=%s, %s",
-                            doc_id, exc,
-                        )
+                        logger.warning("고정 문서 청크 조회 실패: document_id=%s, %s", doc_id, exc)
             except Exception as exc:
                 logger.error("고정 문서 컨텍스트 구성 실패: %s", exc)
 
