@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     session_id  TEXT PRIMARY KEY,
     title       TEXT NOT NULL,
     created_at  TEXT NOT NULL,
-    updated_at  TEXT NOT NULL
+    updated_at  TEXT NOT NULL,
+    user_id     TEXT                     -- 만든 사용자 (익명·0.2.0 이전 세션은 NULL)
 );
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -66,8 +67,18 @@ CREATE TABLE IF NOT EXISTS messages (
     FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS pinned_documents (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL,
+    document_id TEXT NOT NULL,
+    pinned_at   TEXT NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE,
+    UNIQUE(session_id, document_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pinned_documents_session ON pinned_documents(session_id);
 """
 
 
@@ -91,6 +102,11 @@ class SessionStore:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(str(self._db_path)) as conn:
             conn.executescript(_SCHEMA)
+            # 0.2.0 이전 DB 마이그레이션: 세션 소유자 컬럼
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(sessions)")}
+            if "user_id" not in columns:
+                conn.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, updated_at DESC)")
         logger.info("sessions.db 초기화 완료: %s", self._db_path)
 
     def _get_conn(self) -> sqlite3.Connection:
@@ -105,11 +121,12 @@ class SessionStore:
     # 세션 CRUD
     # --------------------------------------------------------------- #
 
-    def create_session(self, title: Optional[str] = None) -> dict:
+    def create_session(self, title: Optional[str] = None, user_id: Optional[str] = None) -> dict:
         """새 세션 생성.
 
         Args:
             title: 세션 제목 (미지정 시 "새 대화" + 타임스탬프)
+            user_id: 만든 사용자 ID (익명이면 None)
 
         Returns:
             세션 정보 딕셔너리
@@ -121,8 +138,8 @@ class SessionStore:
 
         with self._get_conn() as conn:
             conn.execute(
-                "INSERT INTO sessions (session_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                (session_id, title, now, now),
+                "INSERT INTO sessions (session_id, title, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, ?)",
+                (session_id, title, now, now, user_id),
             )
 
         logger.info("세션 생성: id=%s, title=%s", session_id[:8], title)
@@ -131,6 +148,7 @@ class SessionStore:
             "title": title,
             "created_at": now,
             "updated_at": now,
+            "user_id": user_id,
         }
 
     def get_session(self, session_id: str) -> Optional[dict]:
@@ -150,19 +168,37 @@ class SessionStore:
 
         return dict(row)
 
-    def list_sessions(self, limit: int = 50, offset: int = 0) -> list[dict]:
+    def list_sessions(
+        self, limit: int = 50, offset: int = 0, user_id: Optional[str] = None, all_users: bool = False
+    ) -> list[dict]:
         """세션 목록 조회 (최근 업데이트순).
 
-        Returns:
-            세션 정보 리스트
+        Args:
+            user_id: 이 사용자의 세션만 (all_users=False일 때)
+            all_users: True면 모든 세션 (관리자용)
         """
         with self._get_conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM sessions ORDER BY updated_at DESC LIMIT ? OFFSET ?",
-                (limit, offset),
-            ).fetchall()
+            if all_users:
+                rows = conn.execute(
+                    "SELECT * FROM sessions ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                    (user_id, limit, offset),
+                ).fetchall()
 
         return [dict(r) for r in rows]
+
+    def count_sessions(self, user_id: Optional[str] = None, all_users: bool = False) -> int:
+        """list_sessions와 같은 조건의 전체 세션 수."""
+        with self._get_conn() as conn:
+            if all_users:
+                row = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()
+            else:
+                row = conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (user_id,)).fetchone()
+        return int(row[0])
 
     def delete_session(self, session_id: str) -> bool:
         """세션 및 메시지 삭제.
@@ -298,6 +334,142 @@ class SessionStore:
             ).fetchone()
         return row["cnt"] if row else 0
 
+    # --------------------------------------------------------------- #
+    # 요약 메시지 관리
+    # --------------------------------------------------------------- #
+
+    def delete_summary_messages(self, session_id: str) -> int:
+        """세션의 기존 요약 메시지 삭제.
+
+        새 요약 생성 시 기존 요약을 대체하기 위해 사용.
+
+        Args:
+            session_id: 세션 ID
+
+        Returns:
+            삭제된 메시지 수
+        """
+        with self._get_conn() as conn:
+            cursor = conn.execute(
+                """DELETE FROM messages
+                   WHERE session_id = ? AND role = 'system' AND mode = 'summary'""",
+                (session_id,),
+            )
+            deleted = cursor.rowcount
+        logger.info("세션 %s 요약 메시지 %d개 삭제", session_id[:8], deleted)
+        return deleted
+
+    # --------------------------------------------------------------- #
+    # 문서 고정 (Pin) 관리
+    # --------------------------------------------------------------- #
+
+    def pin_document(self, session_id: str, document_id: str) -> dict:
+        """문서를 세션에 고정.
+
+        이미 고정된 문서는 무시됩니다 (UNIQUE 제약조건).
+
+        Args:
+            session_id: 세션 ID
+            document_id: 문서 ID
+
+        Returns:
+            고정 정보 딕셔너리
+        """
+        now = datetime.now(timezone.utc).isoformat()
+
+        # 문서 제목(filename) 조회 시도
+        title = None
+        try:
+            from app.core.vectordb import get_vector_db
+            vdb = get_vector_db()
+            docs = vdb.list_documents()
+            for doc in docs:
+                if str(doc.get("document_id", "")) == document_id or doc.get("filename", "") == document_id:
+                    title = doc.get("filename", document_id)
+                    break
+        except Exception:
+            pass
+
+        with self._get_conn() as conn:
+            try:
+                conn.execute(
+                    """INSERT INTO pinned_documents (session_id, document_id, pinned_at)
+                       VALUES (?, ?, ?)""",
+                    (session_id, document_id, now),
+                )
+                logger.info("문서 고정: session=%s, doc=%s", session_id[:8], document_id[:8])
+            except Exception:
+                # 이미 고정된 문서 — 무시
+                logger.debug("이미 고정된 문서: session=%s, doc=%s", session_id[:8], document_id[:8])
+
+        return {
+            "session_id": session_id,
+            "document_id": document_id,
+            "pinned_at": now,
+            "title": title,
+        }
+
+    def unpin_document(self, session_id: str, document_id: str) -> bool:
+        """문서 고정 해제.
+
+        Args:
+            session_id: 세션 ID
+            document_id: 문서 ID
+
+        Returns:
+            해제 성공 여부
+        """
+        with self._get_conn() as conn:
+            cursor = conn.execute(
+                """DELETE FROM pinned_documents
+                   WHERE session_id = ? AND document_id = ?""",
+                (session_id, document_id),
+            )
+            success = cursor.rowcount > 0
+        if success:
+            logger.info("문서 고정 해제: session=%s, doc=%s", session_id[:8], document_id[:8])
+        return success
+
+    def get_pinned_documents(self, session_id: str) -> list[dict]:
+        """세션에 고정된 문서 목록 반환.
+
+        Args:
+            session_id: 세션 ID
+
+        Returns:
+            고정된 문서 정보 리스트
+        """
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                """SELECT document_id, pinned_at
+                   FROM pinned_documents
+                   WHERE session_id = ?
+                   ORDER BY pinned_at ASC""",
+                (session_id,),
+            ).fetchall()
+
+        result = []
+        for row in rows:
+            # 문서 제목(filename) 조회 시도
+            title = row["document_id"]
+            try:
+                from app.core.vectordb import get_vector_db
+
+                chunks = get_vector_db().get_document_chunks(row["document_id"], limit=1)
+                if chunks:
+                    title = chunks[0].get("source", title)
+            except Exception:
+                pass
+
+            result.append({
+                "session_id": session_id,
+                "document_id": row["document_id"],
+                "pinned_at": row["pinned_at"],
+                "title": title,
+            })
+
+        return result
+
 
 # --------------------------------------------------------------------------- #
 # 싱글톤
@@ -312,3 +484,30 @@ def get_session_store() -> SessionStore:
     if _session_store is None:
         _session_store = SessionStore()
     return _session_store
+
+# --------------------------------------------------------------------------- #
+# 접근 검사
+# --------------------------------------------------------------------------- #
+
+def can_access_session(session: dict, user: Optional[dict]) -> bool:
+    """세션을 볼 수 있는지.
+
+    - 관리자: 모든 세션
+    - 로그인 사용자: 자기 세션
+    - 소유자 없는 세션(익명 채팅, 0.2.0 이전 세션): 관리자만 (채팅 이어가기는 별도 규칙)
+    """
+    if user is not None and user.get("role") == "admin":
+        return True
+    owner = session.get("user_id")
+    return owner is not None and user is not None and owner == user.get("id")
+
+
+def can_continue_session(session: dict, user: Optional[dict]) -> bool:
+    """채팅으로 세션을 이어갈 수 있는지.
+
+    익명 세션은 세션 ID를 아는 쪽(위젯·SDK 방문자)이 이어갈 수 있고,
+    사용자 세션은 그 사용자와 관리자만 이어갈 수 있다.
+    """
+    if session.get("user_id") is None:
+        return True
+    return can_access_session(session, user)

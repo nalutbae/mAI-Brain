@@ -1,4 +1,4 @@
-"""mAI-Brain — 검색+채팅 API 테스트"""
+"""mAI-Brain — 검색+채팅 API 테스트
 
 테스트 범위:
 - SessionStore: 세션 생성, 조회, 메시지 추가/조회, 대화 기록
@@ -7,10 +7,7 @@
 - API 엔드포인트: 세션 CRUD, 채팅 플로우
 """
 
-import json
-import os
 import tempfile
-from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -18,17 +15,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import ChatMode
-from app.core.llm import LLMClient, MODE_INSTRUCTIONS, SYSTEM_PROMPT
+from app.core.llm import (
+    DEFAULT_MODE_INSTRUCTIONS as MODE_INSTRUCTIONS,
+    DEFAULT_SYSTEM_PROMPT as SYSTEM_PROMPT,
+    LLMClient,
+)
 from app.core.search import (
     SearchResult,
     _get_top_k,
-    _sparse_dict_to_qdrant,
-    _token_to_index,
-    hybrid_search,
 )
 from app.core.session_store import SessionStore
 from app.models.chat import ChatRequest, ChatResponse, SearchHit
-from app.models.session import SessionCreateRequest, SessionResponse
+from app.models.session import SessionCreateRequest
 
 
 # =========================================================================== #
@@ -79,9 +77,12 @@ class TestSessionStore:
 
     def test_list_sessions(self):
         """세션 목록 — 최근순."""
-        s1 = self.store.create_session(title="첫째")
-        s2 = self.store.create_session(title="둘째")
-        sessions = self.store.list_sessions()
+        self.store.create_session(title="첫째", user_id="u1")
+        self.store.create_session(title="둘째", user_id="u1")
+        self.store.create_session(title="남의 것", user_id="u2")
+        sessions = self.store.list_sessions(user_id="u1")
+        assert self.store.count_sessions(user_id="u1") == 2
+        assert "남의 것" not in [s["title"] for s in sessions]
         assert len(sessions) >= 2
         # 최근 생성이 먼저
         titles = [s["title"] for s in sessions]
@@ -156,51 +157,31 @@ class TestSessionStore:
 class TestSearchUtils:
     """search.py 유틸리티 함수 테스트."""
 
-    def test_token_to_index_deterministic(self):
-        """동일 토큰 → 동일 인덱스."""
-        token = "test"
-        idx1 = _token_to_index(token)
-        idx2 = _token_to_index(token)
-        assert idx1 == idx2
-        assert isinstance(idx1, int)
-        assert idx1 >= 0
-
-    def test_token_to_index_different_tokens(self):
-        """다른 토큰 → 다른 인덱스 (충돌은 가능하지만 희박)."""
-        idx1 = _token_to_index("test")
-        idx2 = _token_to_index("history")
-        # 충돌 가능성은 있지만 일반적으로 다름
-        # 해시의 기본 속성으로 다를 것이라 가정
-        assert isinstance(idx1, int) and isinstance(idx2, int)
-
-    def test_sparse_dict_to_qdrant_empty(self):
-        """빈 sparse 딕셔너리 변환."""
-        result = _sparse_dict_to_qdrant({})
-        assert result.indices == []
-        assert result.values == []
-
-    def test_sparse_dict_to_qdrant_with_data(self):
-        """sparse 딕셔너리 → SparseVector 변환."""
-        sparse = {"test": 0.5, "history": 0.8}
-        result = _sparse_dict_to_qdrant(sparse)
-        assert len(result.indices) == 2
-        assert len(result.values) == 2
-        assert 0.5 in result.values
-        assert 0.8 in result.values
-
     def test_get_top_k_fact(self):
         """팩트 모드 top-k = 5."""
-        top_k = _get_top_k(ChatMode.FACT)
+        with patch("app.core.search.get_settings") as mock_settings:
+            mock_settings.return_value.reranker_enabled = False
+            mock_settings.return_value.top_k_fact = 5
+            mock_settings.return_value.top_k_fact = 5
+            top_k = _get_top_k(ChatMode.FACT)
         assert top_k == 5
 
     def test_get_top_k_summary(self):
         """요약 모드 top-k = 8."""
-        top_k = _get_top_k(ChatMode.SUMMARY)
+        with patch("app.core.search.get_settings") as mock_settings:
+            mock_settings.return_value.reranker_enabled = False
+            mock_settings.return_value.top_k_summary = 8
+            mock_settings.return_value.top_k_fact = 5
+            top_k = _get_top_k(ChatMode.SUMMARY)
         assert top_k == 8
 
     def test_get_top_k_column(self):
         """컬럼 모드 top-k = 18."""
-        top_k = _get_top_k(ChatMode.COLUMN)
+        with patch("app.core.search.get_settings") as mock_settings:
+            mock_settings.return_value.reranker_enabled = False
+            mock_settings.return_value.top_k_column = 18
+            mock_settings.return_value.top_k_fact = 5
+            top_k = _get_top_k(ChatMode.COLUMN)
         assert top_k == 18
 
 
@@ -221,10 +202,10 @@ class TestLLMClient:
             SearchHit(text="history적 의의", source="연설문.txt", score=0.7, page=None),
         ]
         context = self.client._build_context(hits)
-        assert "인용 1" in context
+        assert "[[1]]" in context
         assert "헌법.pdf" in context
         assert "p.5" in context
-        assert "인용 2" in context
+        assert "[[2]]" in context
         assert "연설문.txt" in context
 
     def test_build_context_empty(self):
@@ -339,12 +320,20 @@ class TestSessionAPI:
         )
         self._chat_patcher.start()
 
+        from app.core.auth_jwt import get_current_user
         from app.main import app
+
+        # 세션 API는 로그인이 필요하므로 테스트 사용자로 대체
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "test-user", "username": "tester", "role": "user", "is_active": True,
+        }
+        self.app = app
         self.client = TestClient(app)
 
     def teardown_method(self):
         self._patcher.stop()
         self._chat_patcher.stop()
+        self.app.dependency_overrides.clear()
         if self.db_path.exists():
             self.db_path.unlink()
         for suffix in ["-wal", "-shm"]:
@@ -424,12 +413,20 @@ class TestChatAPI:
         self._session_patcher.start()
         self._chat_store_patcher.start()
 
+        from app.core.auth_jwt import get_current_user
         from app.main import app
+
+        # 세션 API는 로그인이 필요하므로 테스트 사용자로 대체
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "test-user", "username": "tester", "role": "user", "is_active": True,
+        }
+        self.app = app
         self.client = TestClient(app)
 
     def teardown_method(self):
         self._session_patcher.stop()
         self._chat_store_patcher.stop()
+        self.app.dependency_overrides.clear()
         if self.db_path.exists():
             self.db_path.unlink()
         for suffix in ["-wal", "-shm"]:
@@ -511,7 +508,7 @@ class TestChatAPI:
 
     def test_get_chat_history(self):
         """GET /api/chat/history/{session_id} — 대화 기록 조회."""
-        session = self.test_store.create_session(title="기록 테스트")
+        session = self.test_store.create_session(title="기록 테스트", user_id="test-user")
         sid = session["session_id"]
 
         self.test_store.add_message(sid, "user", "질문", mode="fact")

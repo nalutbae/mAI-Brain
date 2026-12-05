@@ -6,3 +6,5 @@ tests/
 .git
 *.egg-info
 .DS_Store
+data/
+.env

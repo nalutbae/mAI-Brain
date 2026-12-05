@@ -1,0 +1,13 @@
+# 개발용 override
+#   docker compose -f docker-compose.yml -f compose.dev.yml up --build
+#
+# - 백엔드 소스를 마운트하고 uvicorn --reload 로 실행
+# - 백엔드 8000 포트를 직접 열어 프론트엔드 dev 서버(npm run dev)에서 접근 가능
+
+services:
+  backend:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./backend/app:/app/app
+    environment:
+      - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:3000","http://localhost:3001"]}

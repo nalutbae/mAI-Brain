@@ -1,18 +1,22 @@
 # mAI-Brain — 도메인 특화 RAG 챗봇 프레임워크
 #
 # 사용법:
-#   문서 준비:     data/uploads/ 디렉토리에 PDF/EPUB/TXT 복사
 #   전체 스택 실행: docker compose up -d --build
+#   개발 모드:      docker compose -f docker-compose.yml -f compose.dev.yml up --build
+#                   (백엔드 소스 마운트 + 자동 리로드)
+#   slim 이미지:    BACKEND_EXTRAS="--extra doc-parsers" docker compose up -d --build
+#                   (torch 없이 빌드, EMBEDDING_PROVIDER=api 필요, 리랭커 비활성)
 #   중지:          docker compose down
 
 services:
   # ── Qdrant 벡터 DB ──────────────────────────────────────────────────────
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20.3
     container_name: mai-qdrant
+    # 로컬에서만 접근 가능하도록 127.0.0.1에 바인딩 (외부 노출 금지)
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - ./data/qdrant_storage:/qdrant/storage
     restart: unless-stopped
@@ -22,12 +26,16 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        UV_EXTRAS: ${BACKEND_EXTRAS:---extra local-models --extra doc-parsers}
     container_name: mai-backend
-    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+    # 프론트엔드(nginx)가 /api를 프록시하므로 백엔드는 로컬에만 노출
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./data/uploads:/data/uploads
+      - ./backend/data:/app/data
+      - ./docker_volume/models:/home/app/.cache/huggingface
     depends_on:
       - qdrant
     environment:
@@ -35,13 +43,23 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-mai_brain_documents}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      - LLM_PROVIDER=${LLM_PROVIDER:-deepseek}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-https://ollama.com/api/chat}
+      - OLLAMA_API_KEY=${OLLAMA_API_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-ollama-cloud}
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
       - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-deepseek-chat}
+      - HF_TOKEN=${HF_TOKEN:-}
       - APP_NAME=${APP_NAME:-mAI-Brain}
+      - RESPONSE_LANGUAGE=${RESPONSE_LANGUAGE:-ko}
       - UPLOAD_DIR=/data/uploads
+      - JWT_SECRET=${JWT_SECRET:-}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - PUBLIC_CHAT_ENABLED=${PUBLIC_CHAT_ENABLED:-true}
+      - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
+      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-100}
+      - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:3000"]}
     restart: unless-stopped
 
   # ── Next.js 프론트엔드 ──────────────────────────────────────────────────
@@ -49,12 +67,15 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # nginx가 /api를 백엔드로 프록시하므로 빈 문자열(상대 경로) 사용
+        NEXT_PUBLIC_API_URL: ""
     container_name: mai-frontend
     ports:
-      - "${FRONTEND_PORT:-3001}:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - backend
     environment:
-      - NEXT_PUBLIC_API_URL=http://backend:8000
+      - NEXT_PUBLIC_API_URL=
       - NEXT_PUBLIC_APP_NAME=${APP_NAME:-mAI-Brain}
     restart: unless-stopped

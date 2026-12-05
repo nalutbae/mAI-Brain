@@ -1,0 +1,35 @@
+name: 버그 제보 / Bug report
+description: 동작이 예상과 다를 때
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요
+      description: 기대한 동작과 실제 동작을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 절차
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 버전 또는 커밋
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: 실행 방식
+      options: [Docker Compose, 로컬 개발 환경, 기타]
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그
+      description: API 키 같은 비밀 값은 지워 주세요.
+      render: shell
