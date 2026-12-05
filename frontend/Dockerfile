@@ -1,6 +1,6 @@
 # mAI-Brain AI 챗봇 — 프론트엔드 Dockerfile
 # Next.js 정적 빌드 → nginx 서빙
-FROM node:20-alpine AS builder
+FROM node:25-alpine AS builder
 
 WORKDIR /app
 
