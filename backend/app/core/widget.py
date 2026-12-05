@@ -242,11 +242,16 @@ class WidgetTokenIssuer:
                 return None
 
             payload = _b64_decode(payload_b64)
-            fields = payload.split(":")
-            if len(fields) != 5:
+            # origin에 ":"가 들어가므로(https://a.com:8443) 앞의 widget_id와
+            # 뒤의 세 필드를 기준으로 나눈다
+            head = payload.split(":", 1)
+            if len(head) != 2:
                 return None
-
-            widget_id, origin, issued_at_str, expires_at_str, nonce = fields
+            widget_id = head[0]
+            tail = head[1].rsplit(":", 3)
+            if len(tail) != 4:
+                return None
+            origin, issued_at_str, expires_at_str, nonce = tail
             issued_at = int(issued_at_str)
             expires_at = int(expires_at_str)
 

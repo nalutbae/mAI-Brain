@@ -159,10 +159,19 @@ def index_document(
         extracted: ExtractResult = extract_text(file_path)
 
         # 2. 청킹 (프로파일 기반)
+        # 프로파일: 이름을 주면 그 프로파일, 아니면 관리자가 기본으로 지정한 프로파일.
+        # 내장 general 프로파일이 기본이면 CHUNK_SIZE/CHUNK_OVERLAP 설정을 따른다.
         profile = None
+        profile_store = get_profile_store()
         if profile_name:
-            profile_store = get_profile_store()
             profile = profile_store.get_by_name(profile_name)
+        else:
+            try:
+                default_profile = profile_store.get_default()
+                if default_profile.id != "builtin_general":
+                    profile = default_profile
+            except ValueError:
+                profile = None
 
         if profile:
             logger.info(
@@ -362,7 +371,13 @@ def _token_to_index(token: str) -> int:
     Returns:
         양의 정수 인덱스
     """
-    return abs(hash(token)) % (2**31)
+    # 내장 hash()는 프로세스마다 시드가 달라 재시작하면 인덱스가 바뀐다.
+    # bge-m3 sparse 키는 토큰 ID 문자열이므로 그대로 정수로 쓰고,
+    # 그 밖의 문자열은 고정 해시(blake2b)를 쓴다.
+    if token.isdigit():
+        return int(token) % (2**31)
+    digest = hashlib.blake2b(token.encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "big") % (2**31)
 
 
 def _generate_document_id(filename: str) -> str:

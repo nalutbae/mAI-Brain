@@ -62,3 +62,4 @@ def test_default_prompts_do_not_pin_korean():
     texts += list(llm.DEFAULT_MODE_INSTRUCTIONS.values())
     for text in texts:
         assert "한국어로" not in text
+

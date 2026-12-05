@@ -102,23 +102,7 @@ async def list_evaluation_results():
     return evaluator.result_store.list_all()
 
 
-@router.get("/results/{eval_id}", response_model=EvaluationRun)
-async def get_evaluation_result(eval_id: str):
-    """특정 평가 결과 조회."""
-    evaluator = get_evaluator()
-    result = evaluator.result_store.get(eval_id)
-    if result is None:
-        raise HTTPException(status_code=404, detail=f"평가 결과를 찾을 수 없습니다: {eval_id}")
-    return result
-
-
-@router.get("/stats", response_model=EvaluationStats)
-async def get_evaluation_stats():
-    """평가 통계 조회."""
-    evaluator = get_evaluator()
-    return evaluator.get_stats()
-
-
+# /results/{eval_id}보다 먼저 등록해야 "export"가 eval_id로 잡히지 않는다
 @router.get("/results/export")
 async def export_evaluation_results(format: str = Query("json", description="내보내기 형식 (json, csv)")):
     """평가 결과를 JSON 또는 CSV로 내보냅니다."""
@@ -153,3 +137,20 @@ async def export_evaluation_results(format: str = Query("json", description="내
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=evaluation_results.json"},
     )
+
+
+@router.get("/results/{eval_id}", response_model=EvaluationRun)
+async def get_evaluation_result(eval_id: str):
+    """특정 평가 결과 조회."""
+    evaluator = get_evaluator()
+    result = evaluator.result_store.get(eval_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"평가 결과를 찾을 수 없습니다: {eval_id}")
+    return result
+
+
+@router.get("/stats", response_model=EvaluationStats)
+async def get_evaluation_stats():
+    """평가 통계 조회."""
+    evaluator = get_evaluator()
+    return evaluator.get_stats()

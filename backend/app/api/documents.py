@@ -657,13 +657,10 @@ async def list_documents() -> DocumentListResponse:
 
 @router.post("/reindex-all")
 async def reindex_all_documents() -> dict:
-    """data/uploads/ 내 모든 지원 파일 일괄 재인덱싱.
+    """업로드 폴더의 모든 지원 파일을 백그라운드에서 다시 인덱싱합니다.
 
-    기존 Qdrant 포인트를 유지하면서 누락된 파일만 인덱싱하거나,
-    force=True면 전체 재인덱싱.
-
-    Query params:
-        force: true면 기존 상태 무시하고 전체 재인덱싱 (기본 false)
+    파일마다 기존 포인트를 지우고 새로 넣으며, 그 문서가 할당된 워크스페이스도 갱신합니다.
+    임베딩 모델이나 청킹 프로필을 바꾼 뒤 사용합니다.
     """
 
     upload_dir = _get_upload_dir()
@@ -690,15 +687,39 @@ async def reindex_all_documents() -> dict:
         "files": [f.name for f in sorted(supported_files)],
     }
 
+def _find_document(document_id: str) -> Optional[dict]:
+    """문서 정보 조회. 트래커(메모리)에 없으면 업로드 폴더와 벡터 DB에서 찾는다.
+
+    트래커는 재시작하면 비므로, 재시작 뒤에도 재인덱싱·삭제가 되도록 한다.
+    """
+    state = get_tracker().get(document_id)
+    if state is not None:
+        return {"document_id": document_id, **state}
+
+    from app.ingestion.indexer import _generate_document_id
+
+    upload_dir = _get_upload_dir()
+    if upload_dir.exists():
+        for f in upload_dir.iterdir():
+            if f.is_file() and _generate_document_id(f.name) == document_id:
+                return {"document_id": document_id, "filename": f.name, "status": IndexingStatus.COMPLETED}
+
+    try:
+        for doc in get_vector_db().list_documents():
+            if doc["document_id"] == document_id:
+                return {**doc, "status": IndexingStatus.COMPLETED}
+    except Exception as e:
+        logger.warning("벡터 DB 문서 조회 실패: %s", e)
+    return None
+
+
 @router.post("/{document_id}/reindex")
 async def reindex_single_document(document_id: str):
     """단일 문서 재인덱싱.
 
     기존 Qdrant 포인트를 삭제하고 해당 파일을 다시 인덱싱합니다.
     """
-    tracker = get_tracker()
-    state = tracker.get(document_id)
-
+    state = _find_document(document_id)
     if state is None:
         raise HTTPException(
             status_code=404,
@@ -712,48 +733,48 @@ async def reindex_single_document(document_id: str):
     if not file_path.exists():
         raise HTTPException(
             status_code=404,
-            detail=f"파일을 찾을 수 없습니다: {filename}",
+            detail=f"원본 파일을 찾을 수 없습니다: {filename}",
         )
 
-    # 기존 포인트 삭제 후 재인덱싱
-    vdb = get_vector_db()
-    vdb.delete_by_source(filename)
-
+    # index_document가 기존 포인트를 지우고 다시 넣는다 (실패하면 기존 포인트 유지)
     loop = asyncio.get_running_loop()
     result = await loop.run_in_executor(
         _indexing_executor, index_document, str(file_path)
     )
+    if result.status == IndexingStatus.FAILED:
+        raise HTTPException(
+            status_code=500,
+            detail=f"재인덱싱 실패: {result.error or '알 수 없는 오류'}",
+        )
 
     return {
         "message": f"문서 '{filename}' 재인덱싱이 완료되었습니다.",
         "document_id": document_id,
-        "chunks": result.total_chunks if hasattr(result, "total_chunks") else 0,
+        "chunks": result.total_chunks or 0,
     }
 
 
 @router.get("/{document_id}")
 async def get_document_detail(document_id: str):
     """문서 상세 정보 조회."""
-    tracker = get_tracker()
-    state = tracker.get(document_id)
-
+    state = _find_document(document_id)
     if state is None:
         raise HTTPException(
             status_code=404,
             detail=f"문서를 찾을 수 없습니다: document_id={document_id}",
         )
-
-    return {"document_id": document_id, **state}
+    return state
 
 
 @router.delete("/{document_id}")
 async def delete_document(document_id: str):
     """문서 삭제.
 
-    문서 ID로 문서를 삭제합니다.
+    벡터 DB의 청크, 워크스페이스 할당, 업로드된 원본 파일을 함께 지웁니다.
+    원본을 남겨 두면 전체 재인덱싱 때 문서가 되살아나기 때문입니다.
     """
     tracker = get_tracker()
-    state = tracker.get(document_id)
+    state = _find_document(document_id)
 
     if state is None:
         raise HTTPException(
@@ -772,6 +793,17 @@ async def delete_document(document_id: str):
     from app.core.workspace import get_workspace_store
 
     get_workspace_store().on_document_deleted(document_id)
+
+    # 원본 파일 삭제
+    filename = state.get("filename") or ""
+    if filename:
+        upload_dir = _get_upload_dir().resolve()
+        file_path = (upload_dir / filename).resolve()
+        if file_path.parent == upload_dir and file_path.is_file():
+            try:
+                file_path.unlink()
+            except OSError as e:
+                logger.warning("원본 파일 삭제 실패 (%s): %s", file_path, e)
 
     # 트래커에서 삭제
     tracker.delete(document_id)

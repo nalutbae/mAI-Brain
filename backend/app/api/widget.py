@@ -129,9 +129,11 @@ async def issue_widget_token(widget_id: str, request: WidgetTokenRequest):
             detail=f"토큰 발급 중 오류가 발생했습니다: {exc}",
         ) from exc
 
-    expires_at = datetime.now(timezone.utc).replace(
-        hour=23, minute=59, second=59
-    ).isoformat()  # 당일 자정
+    # 토큰에 들어 있는 실제 만료 시각
+    verified = issuer.verify_token(token) or {}
+    expires_at = datetime.fromtimestamp(
+        verified.get("expires_at", 0), tz=timezone.utc
+    ).isoformat()
 
     return WidgetTokenResponse(
         token=token,

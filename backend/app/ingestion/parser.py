@@ -624,9 +624,11 @@ def _extract_csv(file_path: str) -> ExtractResult:
         text_content = raw_data.decode("utf-8", errors="ignore")
 
     # 구분자 자동 감지 (쉼표, 탭, 파이프)
-    dialect = csv.Sniffer().sniff(text_content[:4096],
-                                   delimiters=",\t|")
-    delimiter = dialect.delimiter
+    # 열이 하나뿐이면 구분자를 찾지 못해 csv.Error가 난다 → 쉼표로 간주
+    try:
+        delimiter = csv.Sniffer().sniff(text_content[:4096], delimiters=",\t|").delimiter
+    except csv.Error:
+        delimiter = ","
 
     reader = csv.reader(io.StringIO(text_content), delimiter=delimiter)
     rows_data: list[list[str]] = []

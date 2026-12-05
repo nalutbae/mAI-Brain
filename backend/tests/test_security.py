@@ -146,3 +146,10 @@ def test_vector_db_backends_have_settings():
     used = set(re.findall(r"settings\.([a-z_]+)", source))
     missing = used - set(Settings.model_fields)
     assert not missing, f"Settings에 없는 필드: {missing}"
+
+
+def test_evaluation_export_route_not_shadowed():
+    from app.main import app
+
+    paths = [r.path for r in app.routes if getattr(r, "path", "").startswith("/api/evaluation/results")]
+    assert paths.index("/api/evaluation/results/export") < paths.index("/api/evaluation/results/{eval_id}")

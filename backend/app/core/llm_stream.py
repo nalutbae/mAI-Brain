@@ -117,19 +117,29 @@ class LLMStreamClient:
         logger.info("LLM 스트리밍 시작: %d개 프로바이더", len(chain))
 
         for provider_config in chain:
+            chunk_count = 0
             try:
                 logger.info(
                     "LLM 스트리밍 시도: provider=%s, base_url=%s",
                     provider_config.provider.value,
                     provider_config.get_effective_base_url()[:50] if provider_config.get_effective_base_url() else "N/A",
                 )
-                chunk_count = 0
                 async for chunk in self._stream_provider(provider_config, messages, max_tokens):
                     chunk_count += 1
                     yield chunk
+                if chunk_count == 0:
+                    # 키 없음 등으로 아무것도 받지 못했으면 다음 프로바이더로
+                    raise RuntimeError("응답이 비어 있음")
                 logger.info("LLM 스트리밍 완료: provider=%s, %d 청크", provider_config.provider.value, chunk_count)
                 return  # 성공 → 종료
             except Exception as exc:
+                if chunk_count > 0:
+                    # 이미 일부를 보냈다면 다른 프로바이더 답을 이어 붙이지 않는다
+                    logger.error(
+                        "LLM 스트리밍 중단 (provider=%s, %d 청크 후): %s",
+                        provider_config.provider.value, chunk_count, exc,
+                    )
+                    raise RuntimeError(f"답변 생성이 중간에 끊겼습니다: {exc}") from exc
                 last_error = exc
                 logger.warning(
                     "LLM 스트리밍 실패 (provider=%s): %s — 다음 프로바이더로 폴백",
@@ -406,6 +416,11 @@ class LLMStreamClient:
                                 yield text
                         elif event_type == "message_stop":
                             return
+                        elif event_type == "error":
+                            err = event_data.get("error", {})
+                            raise RuntimeError(
+                                f"Anthropic 스트림 오류: {err.get('type', '')} {err.get('message', '')}".strip()
+                            )
                     except json.JSONDecodeError:
                         continue
 

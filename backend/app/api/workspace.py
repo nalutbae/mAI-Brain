@@ -211,7 +211,6 @@ def search_workspace(
         query=query,
         mode=chat_mode,
         collection_name=collection_name,
-        limit=limit,
     )
 
     return {
@@ -223,7 +222,7 @@ def search_workspace(
                 "chunk_index": h.chunk_index,
                 "page": h.page,
             }
-            for h in result.hits
+            for h in result.hits[:limit]
         ],
         "query": result.query,
         "mode": result.mode.value,
